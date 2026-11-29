@@ -48,7 +48,7 @@ class ConversionTests(unittest.TestCase):
                  z3.Not(b), z3.And(b,c), z3.Or(b,c), ~x,
                  x+y, x-y, x*y, z3.UDiv(x,y), x / y, z3.URem(x,y), z3.SRem(x,y),
                  x&y, x|y, x^y, x<<y, z3.LShR(x,y), x>>y,
-                 z3.ULT(x,y), z3.ULE(x,y), x<y, x<=y, z3.UGE(x,y),
+                 z3.ULT(x,y), z3.ULE(x,y), x<y, x<=y, z3.UGE(x,y), z3.UGT(x,y),
                  x==y, z3.Distinct(x,y), z3.If(b,x,y),
                  z3.ZeroExt(8,x), z3.SignExt(8,x), z3.Extract(5,2,x),
                  z3.Concat(x,y,x), z3.K(z3.BitVecSort(8,ctx),x),
