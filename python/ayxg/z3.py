@@ -44,6 +44,10 @@ _REVERSED_BINARY = {
     z3.Z3_OP_SGT: "bv_slt",
 }
 
+_INDEXED_ROTATES = {z3.Z3_OP_ROTATE_LEFT, z3.Z3_OP_ROTATE_RIGHT}
+_EXTENDED_ROTATES = {z3.Z3_OP_EXT_ROTATE_LEFT, z3.Z3_OP_EXT_ROTATE_RIGHT}
+_LEFT_ROTATES = {z3.Z3_OP_ROTATE_LEFT, z3.Z3_OP_EXT_ROTATE_LEFT}
+
 _ASSOCIATIVE_BV = {
     z3.Z3_OP_BADD,
     z3.Z3_OP_BMUL,
@@ -231,6 +235,43 @@ def _fold(op: str, args: tuple[TypedExpr, ...], identity: bool) -> TypedExpr:
     return result
 
 
+def _rotate_at_split(value: TypedExpr, width: int, split: int) -> TypedExpr:
+    if split == 0:
+        return value
+    return TypedExpr.concat_all((
+        TypedExpr.extract(value, split - 1, 0),
+        TypedExpr.extract(value, width - 1, split),
+    ))
+
+
+def _lower_bv_rotate(value: TypedExpr, count: int | TypedExpr, *, left: bool) -> TypedExpr:
+    width = value.sort.require_bv_width()
+    if width == 1:
+        return value
+    if isinstance(count, TypedExpr) and count.op == "bv_lit":
+        assert type(count.value) is int
+        count = count.value
+    direction = -1 if left else 1
+    if isinstance(count, int):
+        return _rotate_at_split(value, width, direction * count % width)
+
+    # Split once so re-export does not put extracts above nested word-sized ITEs.
+    bits = tuple(TypedExpr.extract(value, index, index) for index in range(width))
+    one = TypedExpr.bv_lit(1, 1)
+    split = direction % width
+    # Count bit i contributes a rotation by 2**i modulo the operand width.
+    for index in range(width):
+        if split == 0:
+            break
+        enabled = TypedExpr.equal(TypedExpr.extract(count, index, index), one)
+        bits = tuple(
+            TypedExpr.ite(enabled, bits[(position + split) % width], previous)
+            for position, previous in enumerate(bits)
+        )
+        split = 2 * split % width
+    return TypedExpr.concat_all(reversed(bits))
+
+
 def expr_from_z3(expression: z3.ExprRef) -> TypedExpr:
     """Translate exactly the admitted ordinary QF_ABV surface."""
 
@@ -284,6 +325,12 @@ def _expr_from_z3_uncached(expression: z3.ExprRef) -> TypedExpr:
         return _fold("bool_or", children, False)
     if kind == z3.Z3_OP_ITE:
         return TypedExpr.ite(children[0], children[1], children[2])
+    if kind in _INDEXED_ROTATES:
+        count, = expression.params()
+        # Z3 takes an unsigned index but reads it back as a signed C int.
+        return _lower_bv_rotate(children[0], count & 0xffff_ffff, left=kind in _LEFT_ROTATES)
+    if kind in _EXTENDED_ROTATES:
+        return _lower_bv_rotate(children[0], children[1], left=kind in _LEFT_ROTATES)
     if kind in _BINARY:
         if kind == z3.Z3_OP_EQ and len(children) >= 2:
             return _fold(
