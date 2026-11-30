@@ -80,7 +80,9 @@ def typed_expr_roots_dag(
 
 SCHEMA = "ayxg-artifact-dag-v1"
 
-def to_document(payload: Any, *, canonical_order: bool = False) -> dict[str, Any]:
+def to_document(
+    payload: Any, *, canonical_order: bool = False, expression_dicts: bool = True,
+) -> dict[str, Any]:
     """Index a typed payload as a shared DAG without serializing it."""
     roots: list[TypedExpr] = []
     memo: dict[int, tuple[dict, TypedExpr]] = {}
@@ -103,7 +105,7 @@ def to_document(payload: Any, *, canonical_order: bool = False) -> dict[str, Any
         return memo[id(root)][1]
 
     def pack(value: Any) -> Any:
-        if isinstance(value, dict) and "op" in value and "sort" in value:
+        if expression_dicts and isinstance(value, dict) and "op" in value and "sort" in value:
             value = expression(value)
         if isinstance(value, TypedExpr):
             index = len(roots)

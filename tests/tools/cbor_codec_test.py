@@ -1,15 +1,56 @@
 """Canonical native-wire tests, runnable by Bazel or unittest."""
 import copy
+from dataclasses import dataclass, field
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Annotated, Literal
 import unittest
 
 import dag_cbor
 
 from ayxg import Declaration, TermSort, TypedExpr
 from ayxg import cbor_codec as codec
+from ayxg import model_schema
 from ayxg.codec import to_document
 
 
+@dataclass(frozen=True)
+class Direct:
+    address: int
+    kind: Literal["direct"] = field(init=False, default="direct")
+
+
+@dataclass(frozen=True)
+class Symbolic:
+    expression: Annotated[TypedExpr, TermSort.bv(64)]
+    kind: Literal["symbolic"] = field(init=False, default="symbolic")
+
+
+@dataclass(frozen=True)
+class Model:
+    op: str
+    sort: str
+    guard: Annotated[TypedExpr, TermSort.bool()]
+    targets: tuple[Direct | Symbolic, ...]
+
+
 class NativeCodecTest(unittest.TestCase):
+    def test_derived_model_schema(self):
+        address = TypedExpr.bv_lit(64, 42)
+        guard = TypedExpr.binary("eq", address, address)
+        model = Model("jump", "control", guard, (Direct(42), Symbolic(address)))
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "model.cbor"
+            model_schema.dump(model, path)
+            loaded = model_schema.load(path, Model)
+            self.assertEqual(loaded, model)
+            self.assertIs(loaded.guard.args[0], loaded.targets[1].expression)
+        payload = codec.loads(model_schema.dumps(model))
+        for changes in ({"guard": address}, {"targets": [{"kind": "missing"}]}, {"unexpected": 1}):
+            raw = codec.encode_document(to_document(payload | changes, expression_dicts=False))
+            with self.assertRaises(ValueError):
+                model_schema.loads(raw, Model)
+
     def test_all_sorts_and_lexical_bindings(self):
         width = 256
         n = (1 << width) - 1

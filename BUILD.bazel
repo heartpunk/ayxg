@@ -4,14 +4,14 @@ package(default_visibility = ["//visibility:public"])
 
 py_library(
     name = "ayxg",
-    srcs = glob(["python/ayxg/*.py"], exclude = ["python/ayxg/cbor_codec.py", "python/ayxg/z3.py", "python/ayxg/fp_z3.py"]),
+    srcs = glob(["python/ayxg/*.py"], exclude = ["python/ayxg/cbor_codec.py", "python/ayxg/model_schema.py", "python/ayxg/z3.py", "python/ayxg/fp_z3.py"]),
     data = ["python/ayxg/py.typed"],
     imports = ["python"],
 )
 
 py_library(
     name = "cbor_codec",
-    srcs = ["python/ayxg/cbor_codec.py"],
+    srcs = ["python/ayxg/cbor_codec.py", "python/ayxg/model_schema.py"],
     imports = ["python"],
     deps = [":ayxg", "@ayxg_car_python//:pkg"],
 )
