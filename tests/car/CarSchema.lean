@@ -16,6 +16,9 @@ structure Metadata where
   source : ByteArray
   declaration : Decl
   sort : TermSort
+  counters : Nat × BitVec 129
+  sample : Float
+  marker : Unit
   deriving Schema
 
 structure Record (Γ : Ctx) where

@@ -29,7 +29,7 @@
           leanPy = import ./nix/lean-py.nix { inherit pkgs; src = lean-py-src; };
           bridgePython = import ./nix/car-python.nix {
             inherit pkgs;
-            extraRuntime = [ leanPy.runtime ];
+            extraRuntime = [ leanPy.runtime pkgs.python312.pkgs.hypothesis ];
           };
         in let floatlib = pkgs.applyPatches {
           name = "floatlib-ayxg-scoped";

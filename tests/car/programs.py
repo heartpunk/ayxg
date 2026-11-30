@@ -7,6 +7,7 @@ from hypothesis import strategies as st
 
 from ayxg import ArraySort, QFAbvArrayValue
 from ayxg.expr import Declaration, TermSort, TypedExpr
+from ayxg.fp import RoundingMode, fp_bits, rm_literal
 
 
 BOOL = TermSort.bool()
@@ -82,42 +83,58 @@ class Program:
 
 @st.composite
 def term(draw, sort, pool, depth):
-    """Use only operands of the required sort; reuse or extend the current DAG."""
-    choices = ["leaf"]
+    """Generate a well-sorted expression with literals and reusable DAG nodes."""
+    available = tuple(node for node in pool if node.sort == sort)
+    choices = ["literal"]
+    if available:
+        choices.append("reuse")
     if depth:
-        choices += ["ite"]
+        choices.append("ite")
         if sort == BOOL:
             choices += ["bool_not", "bool_and", "bool_or", "eq", "bv_ult"]
         elif sort.kind == "bv":
             choices += ["bv_not", "bv_add", "bv_sub", "bv_xor", "bv_and"]
-            if sort == TermSort.bv(8) and any(x.sort == MEM for x in pool):
-                choices += ["select"]
-        else:
-            choices += ["store"]
+            arrays = tuple({node.sort: None for node in pool
+                            if node.sort.kind == "array" and node.sort.value_width == sort.width})
+            if arrays:
+                choices.append("select")
+        elif sort.kind == "array":
+            choices.append("store")
+        elif sort.kind == "fp":
+            choices += ["fp_abs", "fp_neg"]
     operation = draw(st.sampled_from(choices))
 
     def child(wanted):
         return draw(term(wanted, pool, depth - 1))
 
-    if operation == "leaf":
-        available = [x for x in pool if x.sort == sort]
-        if available and (sort == MEM or draw(st.booleans())):
-            return draw(st.sampled_from(available))
+    if operation == "reuse":
+        return draw(st.sampled_from(available))
+    if operation == "literal":
         if sort == BOOL:
             return TypedExpr.bool_lit(draw(st.booleans()))
-        return TypedExpr.bv_lit(sort.width, draw(st.integers(0, 2**sort.width - 1)))
+        if sort.kind == "rm":
+            return rm_literal(draw(st.sampled_from(tuple(RoundingMode))))
+        if sort.kind == "fp":
+            return fp_bits(sort, draw(st.integers(0, 2**sum(sort.require_fp_widths()) - 1)))
+        width = sort.value_width if sort.kind == "array" else sort.width
+        value = TypedExpr.bv_lit(width, draw(st.integers(0, 2**width - 1)))
+        return TypedExpr("const_array", sort, (value,)) if sort.kind == "array" else value
     if operation == "ite":
         return TypedExpr.ite(child(BOOL), child(sort), child(sort))
-    if operation in ("bool_not", "bv_not"):
+    if operation in ("bool_not", "bv_not", "fp_abs", "fp_neg"):
         return TypedExpr.unary(operation, child(sort))
     if operation == "select":
-        return TypedExpr.select(child(MEM), child(TermSort.bv(3)))
+        array = draw(st.sampled_from(arrays))
+        return TypedExpr.select(child(array), child(TermSort.bv(array.index_width)))
     if operation == "store":
-        return TypedExpr("store", MEM, (child(MEM), child(TermSort.bv(3)), child(TermSort.bv(8))))
+        index, value = map(TermSort.bv, sort.require_array_widths())
+        return TypedExpr("store", sort, (child(sort), child(index), child(value)))
     operand_sort = sort
     if operation in ("eq", "bv_ult"):
         operand_sort = draw(st.sampled_from([TermSort.bv(1), TermSort.bv(8), PC, TermSort.bv(129)]))
-    return TypedExpr.binary(operation, child(operand_sort), child(operand_sort))
+    left = child(operand_sort)
+    right = left if draw(st.booleans()) else child(operand_sort)
+    return TypedExpr.binary(operation, left, right)
 
 
 @st.composite
