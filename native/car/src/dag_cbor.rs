@@ -1,7 +1,6 @@
+use crate::{ayxg_lean_error, ayxg_lean_ok, lean_bytes, lean_string, Obj};
 use ipld_core::ipld::Ipld;
-use std::{ffi::c_void, panic::catch_unwind, slice};
-
-type Obj = *mut c_void;
+use std::{panic::catch_unwind, slice};
 
 extern "C" {
     fn ayxg_ipld_null(dummy: u8) -> Obj;
@@ -15,11 +14,7 @@ extern "C" {
     fn ayxg_ipld_array(elems: Obj) -> Obj;
     fn ayxg_ipld_map(fields: Obj) -> Obj;
     fn ayxg_lean_empty_array(capacity: usize) -> Obj;
-    fn ayxg_lean_array_push(array: Obj, item: Obj) -> Obj;
-    fn ayxg_lean_bytes(data: *const u8, len: usize) -> Obj;
-    fn ayxg_lean_string(data: *const u8, len: usize) -> Obj;
-    fn ayxg_lean_ok(value: Obj) -> Obj;
-    fn ayxg_lean_error(msg: *const u8, len: usize) -> Obj;
+    fn lean_array_push(array: Obj, item: Obj) -> Obj;
 }
 
 // Every constructor or push consumes its owned object arguments. Pointers into
@@ -32,24 +27,24 @@ unsafe fn to_lean(node: Ipld) -> Obj {
         Ipld::Integer(n) if n < 0 => ayxg_ipld_int(1, (-1 - n) as u64),
         Ipld::Integer(n) => ayxg_ipld_int(0, n as u64),
         Ipld::Float(x) => ayxg_ipld_float(x.to_bits()),
-        Ipld::Bytes(b) => ayxg_ipld_bytes(ayxg_lean_bytes(b.as_ptr(), b.len())),
-        Ipld::String(s) => ayxg_ipld_text(ayxg_lean_string(s.as_ptr(), s.len())),
+        Ipld::Bytes(b) => ayxg_ipld_bytes(lean_bytes(&b)),
+        Ipld::String(s) => ayxg_ipld_text(lean_string(&s)),
         Ipld::Link(cid) => {
             let b = cid.to_bytes();
-            ayxg_ipld_link(ayxg_lean_bytes(b.as_ptr(), b.len()))
+            ayxg_ipld_link(lean_bytes(&b))
         }
         Ipld::List(items) => {
             let mut out = ayxg_lean_empty_array(items.len());
             for item in items {
-                out = ayxg_lean_array_push(out, to_lean(item));
+                out = lean_array_push(out, to_lean(item));
             }
             ayxg_ipld_array(out)
         }
         Ipld::Map(fields) => {
             let mut out = ayxg_lean_empty_array(fields.len());
             for (key, item) in fields {
-                let key = ayxg_lean_string(key.as_ptr(), key.len());
-                out = ayxg_lean_array_push(out, ayxg_ipld_field(key, to_lean(item)));
+                let key = lean_string(&key);
+                out = lean_array_push(out, ayxg_ipld_field(key, to_lean(item)));
             }
             ayxg_ipld_map(out)
         }
@@ -67,5 +62,5 @@ pub unsafe extern "C" fn ayxg_rs_decode_dag_cbor(data: *const u8, len: usize) ->
         Ok(Err(e)) => e.to_string(),
         Err(_) => "DAG-CBOR decoder panicked".to_string(),
     };
-    ayxg_lean_error(message.as_ptr(), message.len())
+    ayxg_lean_error(lean_string(&message))
 }

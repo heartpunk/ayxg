@@ -32,6 +32,23 @@ private def typedRoots (value : Value) : IO Json := do
   let ctx ← IO.ofExcept (decls.toList.mapM Ayxg.QfAbv.JsonCodec.parseDecl)
   return Ayxg.QfAbv.JsonCodec.writeRootsDag (← IO.ofExcept (artifact.readRoots ctx))
 
+/-- Callback errors retain their constructor and fields and stop delivery immediately. -/
+private def checkCallbackFailure (path : String) (failOnRoot : Bool) (expectedCalls : Nat) : IO Unit := do
+  let calls ← IO.mkRef 0
+  let visit (fail : Bool) : IO Unit := do
+    calls.modify (· + 1)
+    if fail then throw (.permissionDenied (some path) 13 "CAR callback")
+  try
+    let _ ← foldFile path ()
+      (fun _ _ => visit failOnRoot)
+      (fun _ _ _ => visit (!failOnRoot))
+    throw (IO.userError "CAR callback error was lost")
+  catch
+    | .permissionDenied (some file) 13 "CAR callback" =>
+      unless file == path && (← calls.get) == expectedCalls do
+        throw (IO.userError "unexpected callback delivery")
+    | err => throw err
+
 /-- Preserve the sequence actually delivered through the public callback API. -/
 private def readArchive (path : String) : IO Json := do
   let events ← foldFile path (#[] : Array Json)
@@ -40,6 +57,9 @@ private def readArchive (path : String) : IO Json := do
       let value ← decodeDagCbor data
       return acc.push (.arr #[.str "block", .str (bytesHex cid), .str (bytesHex data),
         observed value, ← typedRoots value]))
+  let roots := events.toList.countP (fun e => (e.getArr?.toOption.bind (·[0]?)) == some (.str "root"))
+  if roots > 0 then checkCallbackFailure path true 1
+  if roots < events.size then checkCallbackFailure path false (roots + 1)
   return Json.mkObj [("events", .arr events)]
 
 def main (paths : List String) : IO Unit := do

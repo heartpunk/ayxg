@@ -2,17 +2,52 @@ use futures::{executor::block_on, io::AllowStdIo, StreamExt};
 use rs_car::CarReader;
 mod dag_cbor;
 use std::{
-    ffi::c_void,
+    ffi::{c_char, c_void},
     fs::File,
     io::{self, BufReader, Read},
+    mem::ManuallyDrop,
     panic::catch_unwind,
     slice, str,
     sync::atomic::{AtomicU64, Ordering},
 };
 
-type Root = extern "C" fn(*mut c_void, *const u8, usize) -> bool;
-type Block = extern "C" fn(*mut c_void, *const u8, usize, *const u8, usize) -> bool;
-type Error = extern "C" fn(*mut c_void, *const u8, usize);
+type Obj = *mut c_void;
+
+extern "C" {
+    fn lean_mk_string_from_bytes(data: *const c_char, len: usize) -> Obj;
+    fn ayxg_lean_bytes(data: *const u8, len: usize) -> Obj;
+    fn ayxg_lean_ok(value: Obj) -> Obj;
+    fn ayxg_lean_drop(value: Obj);
+    fn ayxg_lean_failed(result: Obj) -> bool;
+    fn ayxg_lean_take_ok(result: Obj) -> Obj;
+    fn ayxg_lean_error(message: Obj) -> Obj;
+    fn ayxg_lean_call_root(root: Obj, acc: Obj, cid: Obj) -> Obj;
+    fn ayxg_lean_call_block(block: Obj, acc: Obj, cid: Obj, payload: Obj) -> Obj;
+}
+
+unsafe fn lean_string(value: &str) -> Obj {
+    lean_mk_string_from_bytes(value.as_ptr().cast(), value.len())
+}
+
+unsafe fn lean_bytes(value: &[u8]) -> Obj {
+    ayxg_lean_bytes(value.as_ptr(), value.len())
+}
+
+// The reader owns exactly one accumulator between calls. Rust drops it on
+// file/verification errors or unwind; passing it to Lean transfers ownership.
+struct Accumulator(Obj);
+
+impl Accumulator {
+    fn into_lean(self) -> Obj {
+        ManuallyDrop::new(self).0
+    }
+}
+
+impl Drop for Accumulator {
+    fn drop(&mut self) {
+        unsafe { ayxg_lean_drop(self.0) }
+    }
+}
 
 struct CountedReader<'a, R> {
     inner: R,
@@ -27,19 +62,22 @@ impl<R: Read> Read for CountedReader<'_, R> {
     }
 }
 
-/// Calls the Lean adapter synchronously, on its calling thread. All slices are
-/// borrowed only for the duration of a callback. A false result propagates the
-/// callback's own IO error, which is already stored by the adapter.
+/// Run the fold synchronously on the Lean caller's thread.
+///
+/// # Safety
+/// `path` must point to `path_len` readable bytes, and the callbacks must be
+/// borrowed Lean closures valid for the call. `initial` transfers one owned
+/// Lean reference to the fold. The returned Lean IO result is owned.
 #[no_mangle]
 pub unsafe extern "C" fn ayxg_rs_car_fold(
     path: *const u8,
     path_len: usize,
-    state: *mut c_void,
-    on_root: Root,
-    on_block: Block,
-    on_error: Error,
-) {
-    let result = catch_unwind(|| -> Result<(), Box<dyn std::error::Error>> {
+    initial: Obj,
+    root_callback: Obj,
+    block_callback: Obj,
+) -> Obj {
+    let result = catch_unwind(|| -> Result<Obj, Box<dyn std::error::Error>> {
+        let mut acc = Accumulator(initial);
         let path = str::from_utf8(slice::from_raw_parts(path, path_len))?;
         let consumed = AtomicU64::new(0);
         let mut file = AllowStdIo::new(CountedReader {
@@ -49,10 +87,12 @@ pub unsafe extern "C" fn ayxg_rs_car_fold(
         block_on(async {
             let mut reader = CarReader::new(&mut file, true).await?;
             for root in &reader.header.roots {
-                let cid = root.to_bytes();
-                if !on_root(state, cid.as_ptr(), cid.len()) {
-                    return Ok(());
+                let cid = lean_bytes(&root.to_bytes());
+                let result = ayxg_lean_call_root(root_callback, acc.into_lean(), cid);
+                if ayxg_lean_failed(result) {
+                    return Ok(result);
                 }
+                acc = Accumulator(ayxg_lean_take_ok(result));
             }
             loop {
                 let before = consumed.load(Ordering::Relaxed);
@@ -70,24 +110,21 @@ pub unsafe extern "C" fn ayxg_rs_car_fold(
                     break;
                 };
                 let (cid, payload) = item?;
-                let cid = cid.to_bytes();
-                if !on_block(
-                    state,
-                    cid.as_ptr(),
-                    cid.len(),
-                    payload.as_ptr(),
-                    payload.len(),
-                ) {
-                    break;
+                let cid = lean_bytes(&cid.to_bytes());
+                let data = lean_bytes(&payload);
+                let result = ayxg_lean_call_block(block_callback, acc.into_lean(), cid, data);
+                if ayxg_lean_failed(result) {
+                    return Ok(result);
                 }
+                acc = Accumulator(ayxg_lean_take_ok(result));
             }
-            Ok(())
+            Ok(ayxg_lean_ok(acc.into_lean()))
         })
     });
     let message = match result {
-        Ok(Ok(())) => return,
+        Ok(Ok(result)) => return result,
         Ok(Err(err)) => err.to_string(),
         Err(_) => "CAR reader panicked".to_string(),
     };
-    on_error(state, message.as_ptr(), message.len());
+    ayxg_lean_error(lean_string(&message))
 }
