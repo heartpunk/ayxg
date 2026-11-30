@@ -77,7 +77,8 @@ def typed_expr_roots_dag(
 
 SCHEMA = "ayxg-artifact-dag-v1"
 
-def dumps(payload: Any, *, indent: int | None = None, sort_keys: bool = True) -> str:
+def to_document(payload: Any, *, canonical_order: bool = False) -> dict[str, Any]:
+    """Index a typed payload as a shared DAG without serializing it."""
     roots: list[TypedExpr] = []
     memo: dict[int, tuple[dict, TypedExpr]] = {}
 
@@ -106,17 +107,24 @@ def dumps(payload: Any, *, indent: int | None = None, sort_keys: bool = True) ->
             roots.append(value)
             return {"$expr": index}
         if isinstance(value, dict):
-            return {key: pack(item) for key, item in value.items()}
+            keys = sorted(value) if canonical_order else value
+            return {key: pack(value[key]) for key in keys}
         if isinstance(value, (list, tuple)):
             return [pack(item) for item in value]
         return value
 
     packed = pack(payload)
-    return json.dumps({"schema": SCHEMA, "expression_dag": typed_expr_roots_dag(tuple(roots)),
-                       "payload": packed}, indent=indent, sort_keys=sort_keys, separators=(",", ":")) + "\n"
+    return {"schema": SCHEMA, "expression_dag": typed_expr_roots_dag(tuple(roots)),
+            "payload": packed}
+
+def dumps(payload: Any, *, indent: int | None = None, sort_keys: bool = True) -> str:
+    return json.dumps(to_document(payload), indent=indent, sort_keys=sort_keys, separators=(",", ":")) + "\n"
 
 def loads(text: str) -> Any:
-    document = json.loads(text)
+    return from_document(json.loads(text))
+
+def from_document(document: Any) -> Any:
+    """Recover typed expressions and their sharing directly from an indexed DAG."""
     if not isinstance(document, dict) or set(document) != {"schema", "expression_dag", "payload"} or document["schema"] != SCHEMA:
         raise ValueError("expected AYXG artifact DAG")
     dag = document["expression_dag"]

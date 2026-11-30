@@ -4,9 +4,23 @@ package(default_visibility = ["//visibility:public"])
 
 py_library(
     name = "ayxg",
-    srcs = glob(["python/ayxg/*.py"], exclude = ["python/ayxg/z3.py", "python/ayxg/fp_z3.py"]),
+    srcs = glob(["python/ayxg/*.py"], exclude = ["python/ayxg/cbor_codec.py", "python/ayxg/z3.py", "python/ayxg/fp_z3.py"]),
     data = ["python/ayxg/py.typed"],
     imports = ["python"],
+)
+
+py_library(
+    name = "cbor_codec",
+    srcs = ["python/ayxg/cbor_codec.py"],
+    imports = ["python"],
+    deps = [":ayxg", "@ayxg_cbor_pypi//dag_cbor"],
+)
+
+py_test(
+    name = "cbor_codec_test",
+    srcs = ["tests/tools/cbor_codec_test.py"],
+    main = "tests/tools/cbor_codec_test.py",
+    deps = [":cbor_codec", "@ayxg_cbor_pypi//dag_cbor"],
 )
 
 filegroup(
