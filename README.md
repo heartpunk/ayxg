@@ -8,6 +8,10 @@ streams and verifies CAR blocks using Rust's `rs-car`.
 `Ayxg.Storage.CborArtifact.unpack` and `Artifact.readRoots` recover the typed
 expressions in their declaration context.
 
+From the checkout, `PYTHONPATH=python nix shell .#car-python -c python`
+opens Python with the codec dependencies. The `ci` shell supplies the independent
+Python CAR reader and the Cargo sources used by the Lean build.
+
 For Lean, use `Ayxg.LTS.QfAbv.SymbolicTransitionSystem C Γ E`.
 
 `QFAbvStep Γ` is a guarded transition within the state context `Γ`.
