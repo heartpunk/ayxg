@@ -29,11 +29,12 @@ lean_lib Ayxg where
 target carArchive pkg : System.FilePath := do
   let some cargoConfig ← IO.getEnv "AYXG_CAR_CARGO_CONFIG"
     | error "Run Lake through nix develop: AYXG_CAR_CARGO_CONFIG missing"
+  let configPath := System.FilePath.mk cargoConfig
   let src := pkg.dir / "native" / "car"
   let inputs ← #["Cargo.toml", "Cargo.lock", "build.rs", "lean_car.c",
                  "src/lib.rs", "src/dag_cbor.rs"].mapM fun (name : String) =>
     inputTextFile (src / name)
-  let config ← inputTextFile (System.FilePath.mk cargoConfig)
+  let config ← inputTextFile configPath
   let targetDir := pkg.buildDir / "car-native"
   let out := targetDir / "release" / nameToStaticLib "ayxg_car"
   let includeDir ← getLeanIncludeDir
@@ -41,6 +42,8 @@ target carArchive pkg : System.FilePath := do
     proc { cmd := "cargo",
            args := #["--config", cargoConfig, "build", "--offline", "--locked", "--release",
                      "--manifest-path", (src / "Cargo.toml").toString, "--target-dir", targetDir.toString],
+           -- Cargo also discovers configuration from ancestors of its working directory.
+           cwd := configPath.parent,
            env := #[("CARGO_HOME", some (targetDir / "cargo-home").toString),
                     ("LEAN_INCLUDE_DIR", some includeDir.toString)] })
     getLeanTrace
