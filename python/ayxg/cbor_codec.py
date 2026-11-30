@@ -44,6 +44,8 @@ def _pack_int(n: int) -> int | list:
 
 
 def _wide_int(value: list) -> int:
+    if type(value[0]) is not int or value[0] != -3:
+        raise ValueError("invalid wide integer tag")
     sign, magnitude = value[1:]
     if type(sign) is not int or sign not in (0, 1) or type(magnitude) is not bytes or not magnitude or magnitude[0] == 0:
         raise ValueError("invalid wide integer sign or magnitude")

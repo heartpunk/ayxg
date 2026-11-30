@@ -59,6 +59,10 @@ class NativeCodecTest(unittest.TestCase):
         self.assertEqual(codec.loads(codec.dumps(term)), term)
         huge_literal = TypedExpr.bv_lit(1 << 65, 1)
         self.assertEqual(codec.loads(codec.dumps(huge_literal)), huge_literal)
+        bad_width = codec.pack_document(to_document(huge_literal))
+        bad_width[2][0][1][0] = -3.0
+        with self.assertRaises(ValueError):
+            codec.unpack_document(bad_width)
         self.assertEqual(dag_cbor.decode(codec.dumps(ns))[-1],
                          [0, [-3, 1, (2**256).to_bytes(33, "big")],
                           [-3, 1, (2**64+1).to_bytes(9, "big")], -2**64, 2**64-1,
