@@ -7,8 +7,8 @@ from collections.abc import Callable
 from itertools import pairwise
 from typing import Any
 
-from .codec import SCHEMA, from_document, to_document
-from .expr import TermSort
+from .codec import SCHEMA, _hydrate_document, from_document, to_document
+from .expr import TermSort, TypedExpr
 
 VERSION = "ayxg-cbor-v1"
 ENCODING = "typed-expr-roots-dag-v1"
@@ -263,3 +263,33 @@ def dumps(payload: Any) -> bytes:
 def loads(data: bytes) -> Any:
     """Decode native bytes into shared, type-checked AYXG expressions."""
     return from_document(decode_document(data))
+
+
+def _model_payload(data: bytes) -> tuple[Any, tuple[TypedExpr, ...]]:
+    """Check all indexed metadata and hydrate nodes reached by listed roots."""
+    document = decode_document(data)
+    metadata = {
+        "bool_lit": {"value"}, "bv_lit": {"value"}, "rm_lit": {"value"},
+        "let_par": {"bindings"}, "zero_extend": {"amount"}, "sign_extend": {"amount"},
+        "extract": {"hi", "lo"},
+    }
+    for node in document["expression_dag"]["nodes"]:
+        op = node["op"]
+        keys = node.keys() - BASE_FIELDS
+        expected = ({"index"} if keys == {"index"} else {"name"}) if op == "var" else metadata.get(op, set())
+        if keys != expected:
+            raise ValueError(f"invalid metadata for {op}")
+        if op == "bv_lit":
+            sort, value = node["sort"], node["value"]
+            if sort["kind"] != "bv" or type(value) is not int or value < 0 or value.bit_length() > sort["width"]:
+                raise ValueError("invalid bit-vector literal sort or value")
+        pending = [node[key] for key in keys]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, dict):
+                pending.extend(value.values())
+            elif isinstance(value, list):
+                pending.extend(value)
+            elif value is not None and type(value) not in (bool, int, str):
+                raise ValueError("field is outside the AYXG expression data domain")
+    return _hydrate_document(document, reachable_only=True)

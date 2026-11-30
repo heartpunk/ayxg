@@ -108,6 +108,11 @@ def loads(text: str) -> Any:
 
 def from_document(document: Any) -> Any:
     """Recover typed expressions and their sharing directly from an indexed DAG."""
+    payload, _ = _hydrate_document(document)
+    return payload
+
+
+def _hydrate_document(document: Any, *, reachable_only: bool = False) -> tuple[Any, tuple[TypedExpr, ...]]:
     if not isinstance(document, dict) or set(document) != {"schema", "expression_dag", "payload"} or document["schema"] != SCHEMA:
         raise ValueError("expected AYXG artifact DAG")
     dag = document["expression_dag"]
@@ -115,8 +120,22 @@ def from_document(document: Any) -> Any:
         raise ValueError("expected typed expression roots DAG")
     if not isinstance(dag["nodes"], list) or not isinstance(dag["roots"], list):
         raise ArtifactError("DAG nodes and roots must be lists")
-    nodes: list[TypedExpr] = []
+    if any(type(ref) is not int or not 0 <= ref < len(dag["nodes"]) for ref in dag["roots"]):
+        raise ValueError("DAG root index out of bounds")
+    reachable: set[int] = set()
+    if reachable_only:
+        # The indexed CBOR parser already checked every edge and root range.
+        pending = list(dag["roots"])
+        while pending:
+            index = pending.pop()
+            if index not in reachable:
+                reachable.add(index)
+                pending.extend(dag["nodes"][index]["args"])
+    nodes: list[TypedExpr | None] = []
     for index, record in enumerate(dag["nodes"]):
+        if reachable_only and index not in reachable:
+            nodes.append(None)
+            continue
         if not isinstance(record, dict) or "args" not in record:
             raise ValueError("DAG node must contain args")
         refs = record["args"]
@@ -130,9 +149,7 @@ def from_document(document: Any) -> Any:
         else:
             data["args"] = [nodes[ref] for ref in refs]
         nodes.append(TypedExpr.from_data(data, f"nodes[{index}]"))
-    if any(type(ref) is not int or not 0 <= ref < len(nodes) for ref in dag["roots"]):
-        raise ValueError("DAG root index out of bounds")
-    roots = [nodes[ref] for ref in dag["roots"]]
+    roots = tuple(nodes[ref] for ref in dag["roots"])
 
     def unpack(value: Any) -> Any:
         if isinstance(value, dict):
@@ -144,4 +161,4 @@ def from_document(document: Any) -> Any:
         if isinstance(value, list):
             return [unpack(item) for item in value]
         return value
-    return unpack(document["payload"])
+    return unpack(document["payload"]), roots

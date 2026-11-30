@@ -14,6 +14,7 @@ private abbrev DecodeM (Γ : Ctx) := ReaderT (Array (TypedExpr Γ)) (Except Stri
 
 inductive ScalarLayout where
   | null | bool | text | bytes | float | int | nat | sort | declaration
+  deriving DecidableEq
 
 private def ScalarLayout.wireName : ScalarLayout → String
   | .null => "null"
@@ -31,42 +32,81 @@ private def ScalarLayout.wireName : ScalarLayout → String
 inductive Layout where
   | scalar (kind : ScalarLayout)
   | bitVector (width : Nat)
-  | expr (sort : Option TermSort)
+  | expr (sort : Option TermSort) (context : Option Ctx)
   | option (item : Layout)
   | list (item : Layout)
   | pair (left right : Layout)
   | record (name : String) (fields : Array (String × Layout))
   | sum (name discriminator : String) (cases : Array (String × Array (String × Layout)))
 
-/-- A contextual record has one unambiguous native declaration-list field. -/
-def Layout.contextField? : Layout → Option String
+/-- Candidates for the saved context of a contextual record. -/
+private def Layout.contextFields : Layout → Array String
   | .record _ fields =>
-    let candidates := fields.filterMap fun (name, layout) =>
+    fields.filterMap fun (name, layout) =>
       match layout with
       | .list (.scalar .declaration) => some name
       | _ => none
-    match candidates with
-    | #[name] => some name
-    | _ => none
+  | _ => #[]
+
+/-- A contextual record has one unambiguous native declaration-list field. -/
+def Layout.contextField? (layout : Layout) : Option String :=
+  match layout.contextFields with
+  | #[name] => some name
   | _ => none
+
+private def zipNamed (f : α → α → Except String β) (left right : Array (String × α)) :
+    Except String (Array (String × β)) := do
+  unless left.size == right.size do throw "model fields vary with the context"
+  (left.zip right).mapM fun ((name, value), (other, next)) => do
+    unless name == other do throw "model field names vary with the context"
+    return (name, ← f value next)
+
+private partial def Layout.contextualize (first second : Ctx) (left right : Layout) :
+    Except String Layout := do
+  let go := Layout.contextualize first second
+  match left, right with
+  | .scalar a, .scalar b => if a = b then pure left else throw "scalar layout varies with the context"
+  | .bitVector a, .bitVector b =>
+    if a = b then pure left else throw "bit-vector width varies with the context"
+  | .expr sort a, .expr other b =>
+    unless sort = other do throw "expression sort varies with the context"
+    if a = b then pure left
+    else if a = some first ∧ b = some second then pure (.expr sort none)
+    else throw "expression context is neither fixed nor the artifact context"
+  | .option a, .option b => return .option (← go a b)
+  | .list a, .list b => return .list (← go a b)
+  | .pair a b, .pair c d => return .pair (← go a c) (← go b d)
+  | .record name a, .record other b =>
+    unless name == other do throw "record type varies with the context"
+    return .record name (← zipNamed go a b)
+  | .sum name tag a, .sum other otherTag b =>
+    unless name == other && tag == otherTag do throw "sum type varies with the context"
+    return .sum name tag (← zipNamed (zipNamed go) a b)
+  | _, _ => throw "model layout varies with the context"
 
 private def jsonLayout (kind : String) (fields : List (String × Lean.Json) := []) : Lean.Json :=
   Lean.Json.mkObj (("kind", .str kind) :: fields)
 
+private def contextJson (context : Ctx) : Lean.Json :=
+  .arr (context.toArray.map fun d =>
+    Lean.Json.mkObj [("name", .str d.name), ("sort", JsonCodec.sortJson d.sort)])
+
 /-- Render metadata for a caller inspecting the layout in memory. Model files
     continue to use the native, indexed DAG-CBOR artifact format. -/
-partial def Layout.toJson (layout : Layout) (includeContext : Bool := true) : Lean.Json :=
+partial def Layout.toJson (layout : Layout) (contextField : Option String := none) : Lean.Json :=
   let namedFields := fun (fields : Array (String × Layout)) => Lean.Json.arr (fields.map fun (name, item) =>
-    Lean.Json.mkObj [("name", .str name), ("layout", item.toJson false)])
+    Lean.Json.mkObj [("name", .str name), ("layout", item.toJson none)])
   match layout with
   | .scalar kind => jsonLayout kind.wireName
   | .bitVector width => jsonLayout "bv" [("width", Lean.toJson width)]
-  | .expr sort => jsonLayout "expr" [("sort", (sort.map JsonCodec.sortJson).getD .null)]
-  | .option item => jsonLayout "option" [("item", item.toJson false)]
-  | .list item => jsonLayout "list" [("item", item.toJson false)]
-  | .pair left right => jsonLayout "pair" [("items", .arr #[left.toJson false, right.toJson false])]
+  | .expr sort context => jsonLayout "expr" [
+      ("sort", (sort.map JsonCodec.sortJson).getD .null),
+      ("context", (context.map contextJson).getD .null)]
+  | .option item => jsonLayout "option" [("item", item.toJson none)]
+  | .list item => jsonLayout "list" [("item", item.toJson none)]
+  | .pair left right => jsonLayout "pair" [("items", .arr #[left.toJson none, right.toJson none])]
   | .record name fields =>
-    let context := match if includeContext then layout.contextField? else none with
+    let context := match contextField with
       | some field => [("context_field", Lean.Json.str field)]
       | none => []
     jsonLayout "record" ([("name", .str name), ("fields", namedFields fields)] ++ context)
@@ -83,6 +123,20 @@ class Schema (α : Type) where
   layout : Layout
 
 def describe {α : Type} [Schema α] : Lean.Json := (Schema.layout (α := α)).toJson
+
+/-- Describe a record family whose layout is independent of the saved context
+    apart from expression indices. Compare its empty and nonempty instances
+    so a closed expression remains distinguishable from one indexed by Γ. -/
+def describeContextual {α : Ctx → Type} [schemas : ∀ Γ, Schema (α Γ)]
+    (contextField : Option String := none) : Except String Lean.Json := do
+  let probe : Ctx := [⟨"ayxgContextProbe", .bool⟩]
+  let first := @Schema.layout (α []) (schemas [])
+  let second := @Schema.layout (α probe) (schemas probe)
+  let some field := contextField.orElse (fun _ => first.contextField?)
+    | throw "select the field holding the model declaration context"
+  let layout ← Layout.contextualize [] probe first second
+  unless layout.contextFields.contains field do throw "context field must hold a declaration list"
+  return layout.toJson (some field)
 
 def contextField? {α : Type} [Schema α] : Option String := (Schema.layout (α := α)).contextField?
 
@@ -138,7 +192,7 @@ private def putRoot (value : TypedExpr Γ) : EncodeM Γ Value := do
   return rootRef roots.size
 
 instance {Δ : Ctx} {s : TermSort} : Schema (Expr Δ s) where
-  layout := .expr (some s)
+  layout := .expr (some s) (some Δ)
   put {Γ} value := do
     if h : Δ = Γ then putRoot ⟨s, h ▸ value⟩
     else throw "expression context differs from artifact context"
@@ -149,7 +203,7 @@ instance {Δ : Ctx} {s : TermSort} : Schema (Expr Δ s) where
     else throw "expression context differs from artifact context"
 
 instance {Δ : Ctx} : Schema (TypedExpr Δ) where
-  layout := .expr none
+  layout := .expr none (some Δ)
   put {Γ} value := do
     if h : Δ = Γ then putRoot (h ▸ value)
     else throw "expression context differs from artifact context"

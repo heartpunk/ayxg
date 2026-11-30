@@ -1,6 +1,7 @@
 """Hypothesis properties derived from the live Lean model layout."""
 
 from dataclasses import dataclass, fields, replace
+from json import dumps as json_dumps
 from pathlib import Path
 from sys import argv
 from tempfile import TemporaryDirectory
@@ -12,6 +13,7 @@ from lean_py import LeanError, LeanLibrary
 from ayxg import cbor_codec, model_schema
 from ayxg.expr import Declaration, TermSort, TypedExpr
 from programs import term
+from schema_observation import expected_observation
 
 
 @dataclass(frozen=True)
@@ -73,7 +75,9 @@ def model_cases(layout, binding):
     )))
     contexts = st.lists(sorts, max_size=3).flatmap(
         lambda extra: st.permutations((*required, *extra))
-    ).map(lambda order: tuple(Declaration(f"slot_{i}", sort) for i, sort in enumerate(order)))
+    ).flatmap(lambda order: st.lists(st.text(max_size=12), min_size=len(order), max_size=len(order))
+              .map(lambda names: tuple(Declaration(f"{i}:{name}", sort) for i, (name, sort) in
+                                       enumerate(zip(names, order, strict=True)))))
     context = st.shared(contexts, key="declarations")
     primitives = {
         "int": st.integers(), "nat": st.integers(min_value=0), "bool": st.booleans(),
@@ -84,19 +88,22 @@ def model_cases(layout, binding):
 
     def expressions(item):
         sort = None if item["sort"] is None else TermSort.from_data(item["sort"])
+        fixed = item["context"]
+        declarations = context if fixed is None else st.just(tuple(map(Declaration.from_data, fixed)))
 
         def from_context(declarations, references_only=False):
             pool = tuple(TypedExpr.at(i, decl.sort) for i, decl in enumerate(declarations))
             if references_only:
                 return st.sampled_from([ref for ref in pool if sort is None or ref.sort == sort])
-            selected = st.sampled_from(tuple(dict.fromkeys(decl.sort for decl in declarations)))
+            selected = st.sampled_from(tuple(dict.fromkeys(decl.sort for decl in declarations))) if declarations else sorts
             return term(sort, pool, depth=2) if sort is not None else selected.flatmap(
                 lambda chosen: term(chosen, pool, depth=2)
             )
 
-        return Cases(context.flatmap(from_context), (
-            Focus("free-reference", context.flatmap(lambda decls: from_context(decls, True)), True),
-        ))
+        focused = ()
+        if fixed is None:
+            focused = (Focus("free-reference", declarations.flatmap(lambda decls: from_context(decls, True)), True),)
+        return Cases(declarations.flatmap(from_context), focused)
 
     def record(record_type, raw_fields, context_field=None):
         attrs = {field.metadata.get("alias", field.name): field.name for field in fields(record_type)}
@@ -114,9 +121,9 @@ def model_cases(layout, binding):
         if kind == "expr":
             return expressions(item)
         if kind == "record":
-            return record(binding.types[item["name"]], item["fields"], item.get("context_field"))
+            return record(binding.type_for(item), item["fields"], item.get("context_field"))
         if kind == "sum":
-            arms = {case["tag"]: record(binding.types[f"{item['name']}.{case['tag']}"], case["fields"])
+            arms = {case["tag"]: record(binding.type_for(item, case["tag"]), case["fields"])
                     for case in item["cases"]}
             return Cases(st.one_of(*(arm.values for arm in arms.values())), tuple(
                 focus for tag, arm in arms.items()
@@ -146,10 +153,14 @@ def model_cases(layout, binding):
 def main(library):
     bridge = LeanLibrary(library, "SchemaBridge")
     layout = bridge.describe_model(None)
-    binding = model_schema.bind_lean(layout)
+    binding = model_schema.bind_lean(
+        layout, describe_at=lambda decls: bridge.describe_model_at(json_dumps(decls, ensure_ascii=False)),
+    )
     cases = model_cases(layout, binding)
     checks = TestCase()
+    checks.maxDiff = 6000
     total = 0
+    observed = 0
 
     with TemporaryDirectory() as directory:
         source, target, rewritten = (
@@ -179,12 +190,25 @@ def main(library):
                 with checks.assertRaises(LeanError):
                     bridge.rewrite_model(str(source), str(target))
 
+        def observe(record, descriptor, read):
+            nonlocal observed
+            model_schema.dump(record, source)
+            checks.assertEqual(read(str(source)), expected_observation(descriptor, record))
+            observed += 1
+
         @settings(max_examples=200)
         @given(record=cases.values)
         def arbitrary_round_trip(record):
             round_trip(record)
 
         arbitrary_round_trip()
+
+        @settings(max_examples=100)
+        @given(record=cases.values)
+        def arbitrary_observation(record):
+            observe(record, layout, bridge.observe_model)
+
+        arbitrary_observation()
 
         for focus in cases.focused:
             @settings(max_examples=30)
@@ -195,7 +219,93 @@ def main(library):
 
             focused_round_trip()
 
+            @settings(max_examples=20)
+            @given(record=focus.values)
+            def focused_observation(record):
+                note(focus.path)
+                observe(record, layout, bridge.observe_model)
+
+            focused_observation()
+
+        @settings(max_examples=50)
+        @given(record=cases.values, data=st.data())
+        def named_and_positional_references(record, data):
+            bool_sort = TermSort.bool()
+            field = type(record)._ayxg_context_field
+            context = getattr(record, field)
+            index, declaration = data.draw(
+                st.sampled_from([(i, decl) for i, decl in enumerate(context) if decl.sort == bool_sort])
+            )
+            declaration = replace(declaration, name=declaration.name + "\0shadow")
+            record = replace(record, **{field: (*context[:index], declaration, *context[index + 1:])})
+            named, positional = TypedExpr.var(declaration.name, bool_sort), TypedExpr.at(index, bool_sort)
+            # The shared named node in the RHS denotes the outer slot. In the
+            # body, the same node denotes the inner slot at position zero.
+            scoped_named = TypedExpr.let_par((declaration,), (named,), named)
+            scoped_positional = TypedExpr.let_par((declaration,), (positional,), TypedExpr.at(0, bool_sort))
+            for alias, canonical in ((named, positional), (scoped_named, scoped_positional)):
+                model_schema.dump(replace(record, guard=alias), source)
+                expected = replace(record, guard=canonical)
+                assert source.read_bytes() == model_schema.dumps(expected)
+                assert model_schema.load(source, binding.root) == expected
+                assert bridge.observe_model(str(source)) == expected_observation(layout, expected)
+                # A raw producer can supply names to either typed reader.
+                raw = cbor_codec.loads(source.read_bytes()) | {"guard": alias}
+                source.write_bytes(cbor_codec.dumps(raw))
+                assert model_schema.load(source, binding.root) == expected
+                assert bridge.observe_model(str(source)) == expected_observation(layout, expected)
+
+        named_and_positional_references()
+
+        closed_layout = bridge.describe_closed(None)
+        closed_binding = model_schema.bind_lean(closed_layout)
+        closed = model_cases(closed_layout, closed_binding)
+
+        @settings(max_examples=50)
+        @given(record=closed.values)
+        def closed_scope(record):
+            observe(record, closed_layout, bridge.observe_closed)
+            bridge.rewrite_closed(str(source), str(target))
+            assert source.read_bytes() == target.read_bytes()
+            assert model_schema.load(target, closed_binding.root) == record
+
+        closed_scope()
+        for missing in (TypedExpr.at(0, TermSort.bool()), TypedExpr.var("missing", TermSort.bool())):
+            with checks.assertRaisesRegex(ValueError, "context|scope|reference"):
+                model_schema.dumps(closed_binding.root(guard=missing))
+            invalid = cbor_codec.dumps({"guard": missing})
+            with checks.assertRaisesRegex(ValueError, "context|scope|reference"):
+                model_schema.loads(invalid, closed_binding.root)
+            source.write_bytes(invalid)
+            with checks.assertRaises(LeanError):
+                bridge.rewrite_closed(str(source), str(target))
+
+        value = closed_binding.root(guard=TypedExpr.bool_lit(True))
+        canonical = model_schema.dumps(value)
+        document = cbor_codec.decode_document(canonical)
+        dag = document["expression_dag"]
+        dag["nodes"].append({"op": "var", "sort": {"kind": "bool"}, "args": [], "index": 0})
+        dag["roots"].append(1)
+        invalid = cbor_codec.encode_document(document)
+        source.write_bytes(invalid)
+        with checks.assertRaisesRegex(ValueError, "declared context"):
+            model_schema.loads(invalid, closed_binding.root)
+        with checks.assertRaises(LeanError):
+            bridge.rewrite_closed(str(source), str(target))
+
+        # The indexed codec preserves detached syntax without interpreting its
+        # operators. Both concept readers hydrate only the listed roots.
+        dag["roots"].pop()
+        dag["nodes"][-1] = {"op": "bool_not", "sort": {"kind": "bool"}, "args": []}
+        detached = cbor_codec.encode_document(document)
+        source.write_bytes(detached)
+        assert cbor_codec.decode_document(detached) == document
+        assert model_schema.load(source, closed_binding.root) == value
+        bridge.rewrite_closed(str(source), str(target))
+        assert target.read_bytes() == canonical
+
     print(f"{total} Hypothesis round trips through Python and Lean ({len(cases.focused)} schema coverage paths).")
+    print(f"{observed} Hypothesis comparisons against independently observed Lean values.")
 
 
 if __name__ == "__main__":

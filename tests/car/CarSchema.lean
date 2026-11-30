@@ -11,6 +11,10 @@ inductive Target (Γ : Ctx) where
   | error
   deriving Schema
 
+structure Box (width : Nat) where
+  value : BitVec width
+  deriving Schema
+
 structure Metadata where
   generated : Bool
   source : ByteArray
@@ -19,6 +23,10 @@ structure Metadata where
   counters : Nat × BitVec 129
   sample : Float
   marker : Unit
+  narrow : Box 8
+  wide : Box 16
+  optionalPair : Option (Unit × Bool)
+  optionalList : Option (List Unit)
   deriving Schema
 
 structure Record (Γ : Ctx) where
@@ -32,10 +40,18 @@ structure Record (Γ : Ctx) where
   witness : TypedExpr Γ
   deriving Schema
 
+structure Closed where
+  guard : Expr [] .bool
+  deriving Schema
+
 def rewrite (source target : System.FilePath) : IO Unit := do
   let some field := contextField? (α := Record [])
     | throw (IO.userError "expected one model context")
   let ⟨context, record⟩ ← readContextual (α := Record) field source
   writeContextual field context target record
+
+def rewriteClosed (source target : System.FilePath) : IO Unit := do
+  let record ← readFile (α := Closed) [] source
+  writeFile [] target record
 
 end CarSchema

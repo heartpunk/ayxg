@@ -16,12 +16,20 @@ model in memory from that layout.
 ```python
 from ayxg import model_schema
 from lean_py import LeanLibrary
+import json
 
 bridge = LeanLibrary(library_path, "SchemaBridge")
-schema = model_schema.bind_lean(bridge.describe_model(None))
+schema = model_schema.bind_lean(
+    bridge.describe_model(None),
+    describe_at=lambda decls: bridge.describe_model_at(json.dumps(decls, ensure_ascii=False)),
+)
 record = model_schema.load(path, schema.root)
 model_schema.dump(record, output_path)
 ```
+
+The contextual binding checks the Lean layout at the saved declaration
+context. It resolves named expression references to their scoped positions
+and returns positional references on read.
 
 The optional `python-bridge` Nix shell builds the example shared library with
 `ayxg-build-schema-bridge` and supplies the pinned Python interpreter in
