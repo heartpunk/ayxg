@@ -2,6 +2,12 @@
 
 A symbolic transition system library with Python and Lean implementations and tested execution correspondence.
 
+Store indexed artifacts as [DAG-CBOR](notes/cbor-v1.md) with
+`ayxg.cbor_codec.dumps` and `loads`. In Lean, `Ayxg.Storage.Car.foldFile`
+streams and verifies CAR blocks using Rust's `rs-car`.
+`Ayxg.Storage.CborArtifact.unpack` and `Artifact.readRoots` recover the typed
+expressions in their declaration context.
+
 For Lean, use `Ayxg.LTS.QfAbv.SymbolicTransitionSystem C Γ E`.
 
 `QFAbvStep Γ` is a guarded transition within the state context `Γ`.
