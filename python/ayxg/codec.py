@@ -4,9 +4,12 @@ Encoder imported from Ghot61d60539 extractor/artifact.py; node ordering and
 signature are unchanged. Its Lean counterpart is Ghot.QfAbv.TypedArtifact.
 """
 from __future__ import annotations
+
 import json
 from typing import Any
-from .expr import TypedExpr
+
+from .expr import ArtifactError, TypedExpr
+
 
 def typed_expr_roots_dag(
     roots: tuple[TypedExpr, ...],
@@ -77,55 +80,62 @@ def typed_expr_roots_dag(
 
 SCHEMA = "ayxg-artifact-dag-v1"
 
-def dumps(payload: Any, *, indent: int | None = None, sort_keys: bool = True) -> str:
+def to_document(payload: Any, *, canonical_order: bool = False) -> dict[str, Any]:
+    """Index TypedExpr values in a payload without serializing it."""
     roots: list[TypedExpr] = []
-    memo: dict[int, tuple[dict, TypedExpr]] = {}
-
-    def expression(root: dict) -> TypedExpr:
-        stack = [(root, False)]
-        while stack:
-            node, ready = stack.pop()
-            if id(node) in memo:
-                continue
-            args = node.get("args", [])
-            if not ready:
-                stack.append((node, True))
-                stack.extend((arg, False) for arg in reversed(args))
-                continue
-            data = dict(node)
-            if "args" in data:
-                data["args"] = [memo[id(arg)][1] for arg in args]
-            memo[id(node)] = (node, TypedExpr.from_data(data))
-        return memo[id(root)][1]
 
     def pack(value: Any) -> Any:
-        if isinstance(value, dict) and "op" in value and "sort" in value:
-            value = expression(value)
         if isinstance(value, TypedExpr):
             index = len(roots)
             roots.append(value)
             return {"$expr": index}
         if isinstance(value, dict):
-            return {key: pack(item) for key, item in value.items()}
+            keys = sorted(value) if canonical_order else value
+            return {key: pack(value[key]) for key in keys}
         if isinstance(value, (list, tuple)):
             return [pack(item) for item in value]
         return value
 
     packed = pack(payload)
-    return json.dumps({"schema": SCHEMA, "expression_dag": typed_expr_roots_dag(tuple(roots)),
-                       "payload": packed}, indent=indent, sort_keys=sort_keys, separators=(",", ":")) + "\n"
+    return {"schema": SCHEMA, "expression_dag": typed_expr_roots_dag(tuple(roots)),
+            "payload": packed}
+
+def dumps(payload: Any, *, indent: int | None = None, sort_keys: bool = True) -> str:
+    return json.dumps(to_document(payload), indent=indent, sort_keys=sort_keys, separators=(",", ":")) + "\n"
 
 def loads(text: str) -> Any:
-    document = json.loads(text)
+    return from_document(json.loads(text))
+
+def from_document(document: Any) -> Any:
+    """Recover typed expressions and their sharing directly from an indexed DAG."""
+    payload, _ = _hydrate_document(document)
+    return payload
+
+
+def _hydrate_document(document: Any, *, reachable_only: bool = False) -> tuple[Any, tuple[TypedExpr, ...]]:
     if not isinstance(document, dict) or set(document) != {"schema", "expression_dag", "payload"} or document["schema"] != SCHEMA:
         raise ValueError("expected AYXG artifact DAG")
     dag = document["expression_dag"]
     if not isinstance(dag, dict) or set(dag) != {"encoding", "nodes", "roots"} or dag["encoding"] != "typed-expr-roots-dag-v1":
         raise ValueError("expected typed expression roots DAG")
     if not isinstance(dag["nodes"], list) or not isinstance(dag["roots"], list):
-        raise ValueError("DAG nodes and roots must be lists")
-    nodes: list[TypedExpr] = []
+        raise ArtifactError("DAG nodes and roots must be lists")
+    if any(type(ref) is not int or not 0 <= ref < len(dag["nodes"]) for ref in dag["roots"]):
+        raise ValueError("DAG root index out of bounds")
+    reachable: set[int] = set()
+    if reachable_only:
+        # The indexed CBOR parser already checked every edge and root range.
+        pending = list(dag["roots"])
+        while pending:
+            index = pending.pop()
+            if index not in reachable:
+                reachable.add(index)
+                pending.extend(dag["nodes"][index]["args"])
+    nodes: list[TypedExpr | None] = []
     for index, record in enumerate(dag["nodes"]):
+        if reachable_only and index not in reachable:
+            nodes.append(None)
+            continue
         if not isinstance(record, dict) or "args" not in record:
             raise ValueError("DAG node must contain args")
         refs = record["args"]
@@ -139,9 +149,7 @@ def loads(text: str) -> Any:
         else:
             data["args"] = [nodes[ref] for ref in refs]
         nodes.append(TypedExpr.from_data(data, f"nodes[{index}]"))
-    if any(type(ref) is not int or not 0 <= ref < len(nodes) for ref in dag["roots"]):
-        raise ValueError("DAG root index out of bounds")
-    roots = [nodes[ref] for ref in dag["roots"]]
+    roots = tuple(nodes[ref] for ref in dag["roots"])
 
     def unpack(value: Any) -> Any:
         if isinstance(value, dict):
@@ -153,4 +161,4 @@ def loads(text: str) -> Any:
         if isinstance(value, list):
             return [unpack(item) for item in value]
         return value
-    return unpack(document["payload"])
+    return unpack(document["payload"]), roots

@@ -15,6 +15,9 @@ python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.defaults(python_version = "3.12")
 python.toolchain(python_version = "3.12")
 
+car_python_repository = use_repo_rule("//tools:car_python.bzl", "car_python_repository")
+car_python_repository(name = "ayxg_car_python")
+
 nix_python_runtime = use_repo_rule(
     "@rules_python//python/local_toolchains:repos.bzl", "local_runtime_repo"
 )

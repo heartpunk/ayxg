@@ -92,6 +92,23 @@
         "type": "github"
       }
     },
+    "lean-py-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1786402624,
+        "narHash": "sha256-q0LZ1YD77MIN7e+HFZPz9cVv2zlCbKenNILngPdL4gs=",
+        "owner": "BasisResearch",
+        "repo": "lean.py",
+        "rev": "5c972d1b0ceae56051b1e9960fe907e206a6a3bc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "BasisResearch",
+        "repo": "lean.py",
+        "rev": "5c972d1b0ceae56051b1e9960fe907e206a6a3bc",
+        "type": "github"
+      }
+    },
     "lean4-nix": {
       "inputs": {
         "flake-parts": "flake-parts",
@@ -150,6 +167,7 @@
       "inputs": {
         "floatlib-src": "floatlib-src",
         "ifrl": "ifrl",
+        "lean-py-src": "lean-py-src",
         "nixpkgs": [
           "ifrl",
           "nixpkgs"

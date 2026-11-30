@@ -44,7 +44,7 @@ class FloatingPointTests(unittest.TestCase):
                     variables={str(v.decl().name()):v for v in (a,b,bv,*args) if z3.is_const(v) and v.decl().kind()==z3.Z3_OP_UNINTERPRETED}
                     for n,w in (("sign",1),("exp",8),("frac",23)): variables[n]=z3.BitVec(n,w,c)
                     self.assertTrue(z3.eq(expr,expr_to_z3(typed,variables,c)))
-                    decoded=loads(dumps(typed.to_data()))
+                    decoded=loads(dumps(typed))
                     self.assertEqual(decoded,typed)
 
     def test_special_literals_and_smt_equality(self):
@@ -122,7 +122,7 @@ class FloatingPointTests(unittest.TestCase):
 
     def test_dag_preserves_mixed_fp_format(self):
         a=TypedExpr.var("same",TermSort.fp(8,24));b=TypedExpr.var("same",TermSort.fp(11,53))
-        roots=loads(dumps([a.to_data(),b.to_data()]))
+        roots=loads(dumps([a,b]))
         self.assertEqual([root.sort for root in roots],[a.sort,b.sort])
 
 if __name__ == "__main__": unittest.main()

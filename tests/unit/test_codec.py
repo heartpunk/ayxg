@@ -1,7 +1,7 @@
 import json
 import pytest
-from ayxg.codec import dumps, loads
-from ayxg.expr import TypedExpr
+from ayxg.codec import dumps, from_document, loads, to_document
+from ayxg.expr import ArtifactError, TypedExpr
 
 def test_shared_expression_roundtrip():
     leaf = TypedExpr.bool_lit(True)
@@ -26,3 +26,10 @@ def test_forward_reference_rejected():
     wire = {"schema": "ayxg-artifact-dag-v1", "expression_dag": {"encoding":"typed-expr-roots-dag-v1", "roots":[0], "nodes":[{"op":"bool_not", "sort":{"kind":"bool"}, "args":[0]}]}, "payload":{"$expr":0}}
     with pytest.raises(ValueError, match="earlier"):
         loads(json.dumps(wire))
+
+@pytest.mark.parametrize("field", ["nodes", "roots"])
+def test_malformed_dag_lists_raise_artifact_error(field):
+    document = to_document(TypedExpr.bool_lit(True))
+    document["expression_dag"][field] = None
+    with pytest.raises(ArtifactError, match="DAG nodes and roots must be lists"):
+        from_document(document)
