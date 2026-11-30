@@ -1,0 +1,41 @@
+bases==0.3.0 \
+    --hash=sha256:70f04a4a45d63245787f9e89095ca11042685b6b64b542ad916575ba3ccd1570 \
+    --hash=sha256:a2fef3366f3e522ff473d2e95c21523fe8e44251038d5c6150c01481585ebf5b
+    # via multiformats
+dag-cbor==0.3.3 \
+    --hash=sha256:d8d1e7c7a022af758932e5343b7a2c9d7afa1cc64860246cae22f90cab1c9d8a \
+    --hash=sha256:e0d1c45427ed1fa21bbd103163d4b250f4ce9066337d6ffb976da1fac3a67454
+hypothesis==6.151.9 \
+    --hash=sha256:2f284428dda6c3c48c580de0e18470ff9c7f5ef628a647ee8002f38c3f9097ca \
+    --hash=sha256:7b7220585c67759b1b1ef839b1e6e9e3d82ed468cfc1ece43c67184848d7edd9
+ipld-car==0.0.1 \
+    --hash=sha256:13cbc192a4e21b906d0f9c8b10506ca9332ead6091ad1ae8fe4d6f2415864477 \
+    --hash=sha256:d6257f18f6f69ea83a72ae1309c48ac38977b969cfb93b7e9a95508892c54043
+multiformats==0.3.1.post4 \
+    --hash=sha256:5b1d61bd8275c9e817bdbee38dbd501b26629011962ee3c86c46e7ccd0b14129 \
+    --hash=sha256:d00074fdbc7d603c2084b4c38fa17bbc28173cf2750f51f46fbbc5c4d5605fbb
+    # via
+    #   dag-cbor
+    #   multiformats-config
+multiformats-config==0.3.1 \
+    --hash=sha256:7eaa80ef5d9c5ee9b86612d21f93a087c4a655cbcb68960457e61adbc62b47a7 \
+    --hash=sha256:dec4c9d42ed0d9305889b67440f72e8e8d74b82b80abd7219667764b5b0a8e1d
+    # via multiformats
+sortedcontainers==2.4.0 \
+    --hash=sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88 \
+    --hash=sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0
+    # via hypothesis
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
+    --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
+    # via
+    #   bases
+    #   dag-cbor
+    #   multiformats
+typing-validation==1.2.12 \
+    --hash=sha256:7ea9463a18bd04922e799cac1954f687e68e9564773f81db491536852ffe1d54 \
+    --hash=sha256:d68e22a41bf2b98ae91e5d6407db56e9ef83e9e5600164a7aff64aaa082fc232
+    # via
+    #   bases
+    #   dag-cbor
+    #   multiformats
