@@ -50,6 +50,9 @@ target carArchive pkg : System.FilePath := do
 
 extern_lib ayxgCarNative pkg := fetch <| pkg.target ``carArchive
 
+lean_lib CarSchema where
+  srcDir := "tests/car"
+
 lean_exe carDifferential where
   root := `Main
   srcDir := "tests/car"

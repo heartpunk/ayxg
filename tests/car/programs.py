@@ -1,15 +1,83 @@
-"""Shrinking strategies for small, well-sorted guarded transition systems."""
+"""Typed fixtures and shrinking strategies for guarded transition systems."""
+
+from dataclasses import dataclass, field
+from typing import Annotated, Literal
 
 from hypothesis import strategies as st
 
 from ayxg import ArraySort, QFAbvArrayValue
-from ayxg.expr import TermSort, TypedExpr
+from ayxg.expr import Declaration, TermSort, TypedExpr
 
 
 BOOL = TermSort.bool()
 PC = TermSort.bv(64)
 MEM = TermSort.array(3, 8)
 SORTS = [BOOL, TermSort.bv(1), TermSort.bv(8), PC, TermSort.bv(129), MEM]
+
+
+@dataclass(frozen=True)
+class Occurrence:
+    static_occurrence_id: int
+
+
+@dataclass(frozen=True)
+class EdgeId:
+    static_occurrence_id: int
+    outcome_id: int
+
+
+@dataclass(frozen=True)
+class Assignment:
+    name: str
+    value: TypedExpr
+
+
+@dataclass(frozen=True)
+class Direct:
+    value: int
+    kind: Literal["address"] = field(init=False, default="address")
+
+
+@dataclass(frozen=True)
+class Symbolic:
+    value: Annotated[TypedExpr, PC]
+    kind: Literal["symbolic"] = field(init=False, default="symbolic")
+
+
+@dataclass(frozen=True)
+class Error:
+    kind: Literal["error"] = field(init=False, default="error")
+
+
+@dataclass(frozen=True)
+class Summary:
+    guard: Annotated[TypedExpr, BOOL]
+    target: Direct | Symbolic | Error
+    mirrored_pc: Annotated[TypedExpr, PC]
+    simultaneous_update: tuple[Assignment, ...]
+
+
+@dataclass(frozen=True)
+class Edge:
+    source: int
+    edge_id: EdgeId
+    summary: Summary
+    jumpkind: str | None = None
+    fault_kind: str | None = None
+
+
+@dataclass(frozen=True)
+class Gap:
+    static_occurrence_id: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class Program:
+    declarations: tuple[Declaration, ...]
+    occurrences: tuple[Occurrence, ...]
+    local_edges: tuple[Edge, ...]
+    unmodeled: tuple[Gap, ...]
 
 
 @st.composite
@@ -65,37 +133,34 @@ def programs(draw):
     edges, gaps = [], []
     for site in sites:
         if draw(st.booleans()):
-            gaps.append({"static_occurrence_id": site,
-                         "reason": draw(st.sampled_from(["unsupported", "unresolved"]))})
+            gaps.append(Gap(site, draw(st.sampled_from(["unsupported", "unresolved"]))))
             continue
         statuses = draw(st.lists(st.sampled_from(["address", "symbolic", "error"]), min_size=1, max_size=3))
         at_site = TypedExpr.binary("eq", rip, TypedExpr.bv_lit(64, site))
         for i, status in enumerate(statuses):
             guard = TypedExpr.binary("bool_and", at_site, draw(term(BOOL, pool, depth=2)))
-            edge = {"source": site, "edge_id": {"static_occurrence_id": site, "outcome_id": i}}
-            target = {"kind": status}
             updates = []
+            jumpkind = fault_kind = None
             if status == "error":
                 pc = rip
-                edge.update(draw(st.sampled_from([
-                    {"jumpkind": "Ijk_SigILL", "fault_kind": "invalid_opcode"},
-                    {"jumpkind": "Ijk_SigFPE_IntDiv", "fault_kind": "integer_division"},
-                ])))
+                target = Error()
+                jumpkind, fault_kind = draw(st.sampled_from([
+                    ("Ijk_SigILL", "invalid_opcode"), ("Ijk_SigFPE_IntDiv", "integer_division"),
+                ]))
             else:
                 if status == "address":
-                    target["value"] = draw(st.sampled_from(sites))
-                    pc = TypedExpr.bv_lit(64, target["value"])
+                    target = Direct(draw(st.sampled_from(sites)))
+                    pc = TypedExpr.bv_lit(64, target.value)
                 else:
-                    pc = target["value"] = draw(term(PC, pool, depth=2))
-                updates.append({"name": "rip", "value": pc})
+                    pc = draw(term(PC, pool, depth=2))
+                    target = Symbolic(pc)
+                updates.append(Assignment("rip", pc))
                 for name, sort in declarations[1:]:
                     if draw(st.booleans()):
                         rhs = draw(term(sort, pool, depth=2))
-                        updates.append({"name": name, "value": rhs})
+                        updates.append(Assignment(name, rhs))
                         pool.append(rhs)
-            edge["summary"] = {"guard": guard, "target": target, "mirrored_pc": pc,
-                               "simultaneous_update": updates}
-            edges.append(edge)
+            edges.append(Edge(site, EdgeId(site, i), Summary(guard, target, pc, tuple(updates)), jumpkind, fault_kind))
 
     def initial(sort):
         if sort == BOOL:
@@ -105,7 +170,6 @@ def programs(draw):
         return draw(st.integers(0, 2**sort.width - 1))
 
     values = tuple(initial(sort) for sort in extra)
-    doc = {"declarations": [{"name": name, "sort": sort.to_data()} for name, sort in declarations],
-           "occurrences": [{"static_occurrence_id": site} for site in sites],
-           "local_edges": edges, "unmodeled": gaps}
-    return doc, [(pc, *values) for pc in [*sites, 32]]
+    model = Program(tuple(Declaration(name, sort) for name, sort in declarations),
+                    tuple(Occurrence(site) for site in sites), tuple(edges), tuple(gaps))
+    return model, [(pc, *values) for pc in [*sites, 32]]

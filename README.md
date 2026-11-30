@@ -2,15 +2,25 @@
 
 A symbolic transition system library with Python and Lean implementations and tested execution correspondence.
 
-Store indexed artifacts as [DAG-CBOR](notes/cbor-v1.md) with
-`ayxg.cbor_codec.dumps` and `loads`. The Python JSON interface remains
-`ayxg.codec.dumps` and `loads`.
+Declare a model once and generate its Python and Lean types for the same
+[DAG-CBOR format](notes/cbor-v1.md). The schema gives the named fields,
+variant tags, container types, and expression sorts. See the shared
+[example schema](tests/car/schema.json).
 
-In Lean, import `Ayxg.Storage.CborArtifact`. Use `Artifact.ofRoots` followed by
-`Artifact.encode` to emit a DAG-CBOR block from typed expressions, or
-`unpack` and `Artifact.readRoots` to recover the expressions in their declaration
-context. `Ayxg.Storage.Car.writeFile` writes a CARv1 from an ordered sequence
-of blocks, and `Car.foldFile` streams and verifies an archive using Rust's `rs-car`.
+```sh
+PYTHONPATH=python python -m ayxg.schema_codegen model.json \
+  --python model.py --lean Model.lean
+```
+
+Python's `ayxg.model_schema.load(path, Record)` returns the generated record.
+Use `dump(record, path)` to write it. Lean's `ModelSchema.readFile` returns the
+generated type under a supplied declaration context. For a model that stores
+its declarations, `readContextual` returns both the context and its typed
+record. The generated codecs manage expression roots and preserve sharing.
+
+`Ayxg.Storage.Car` handles ordered CARv1 writing and verified archive
+streaming through Rust's `rs-car`. The JSON artifact interface is available
+through `ayxg.codec.dumps` and `loads`.
 
 From the checkout, `PYTHONPATH=python nix shell .#car-python -c python`
 opens Python with the codec dependencies. The `ci` shell supplies the independent

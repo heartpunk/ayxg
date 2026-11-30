@@ -1,9 +1,15 @@
 import Ayxg.Storage.CborArtifact
+import CarSchema
 import Lean.Data.Json
 
 open Lean
 open Ayxg.Storage.Car
 open Ayxg.Storage.CborArtifact (Artifact)
+
+private def rewriteSchema (source target : System.FilePath) : IO Unit := do
+  let ⟨context, record⟩ ← Ayxg.Storage.ModelSchema.readContextual
+    (α := CarSchema.Record) CarSchema.Record.contextField source
+  Ayxg.Storage.ModelSchema.writeContextual CarSchema.Record.contextField context target record
 
 private def hexDigit (digit : Nat) : Char :=
   Char.ofNat (if digit < 10 then 48 + digit else 87 + digit)
@@ -133,18 +139,19 @@ private def checkCallbackFailure (path : String) (failOnRoot : Bool) (expectedCa
 /-- Preserve the sequence actually delivered through the public callback API. -/
 private def readArchive (path : String) : IO Json := do
   let events ← foldFile path (#[] : Array Json)
-    (fun acc cid => pure (acc.push (toJson ["root", bytesHex cid])))
+    (fun acc cid => pure (acc.push (Json.mkObj [("kind", .str "root"), ("cid", .str (bytesHex cid))])))
     (fun acc cid data => do
       let value ← decodeDagCbor data
-      return acc.push (.arr #[.str "block", .str (bytesHex cid), .str (bytesHex data),
-        observed value, ← typedRoots value]))
-  let roots := events.toList.countP (fun e => (e.getArr?.toOption.bind (·[0]?)) == some (.str "root"))
+      return acc.push (Json.mkObj [("kind", .str "block"), ("cid", .str (bytesHex cid)),
+        ("payload", .str (bytesHex data)), ("value", observed value), ("typed", ← typedRoots value)]))
+  let roots := events.toList.countP (fun e => (e.getObjVal? "kind").toOption == some (.str "root"))
   if roots > 0 then checkCallbackFailure path true 1
   if roots < events.size then checkCallbackFailure path false (roots + 1)
   return Json.mkObj [("events", .arr events)]
 
 def main (paths : List String) : IO Unit := do
   match paths with
+  | ["--schema-rewrite", source, target] => return ← rewriteSchema source target
   | ["--reject-writes", path] => return ← rejectWrites path
   | ["--rewrite", input, indexed, typed] => return ← rewriteArchives input indexed typed
   | ["--fresh", path, width, literal] =>

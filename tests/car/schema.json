@@ -1,0 +1,35 @@
+{
+  "name": "CarSchema",
+  "types": [
+    {
+      "name": "Target",
+      "cases": [
+        {"tag": "address", "fields": [["value", "int"]]},
+        {"tag": "symbolic", "fields": [["value", ["expr_bv", 64]]]},
+        {"tag": "error", "fields": []}
+      ]
+    },
+    {
+      "name": "Metadata",
+      "fields": [
+        ["generated", "bool"],
+        ["source", "bytes"],
+        ["declaration", "decl"],
+        ["sort", "sort"]
+      ]
+    },
+    {
+      "name": "Record",
+      "fields": [
+        ["declarations", "context"],
+        ["guard", "expr_bool"],
+        ["label", "text"],
+        ["metadata", "Metadata"],
+        ["note", ["option", "text"]],
+        ["target", "Target"],
+        ["values", ["list", ["expr_bv", 129]]],
+        ["witness", "typed_expr"]
+      ]
+    }
+  ]
+}

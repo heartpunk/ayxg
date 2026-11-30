@@ -80,33 +80,11 @@ def typed_expr_roots_dag(
 
 SCHEMA = "ayxg-artifact-dag-v1"
 
-def to_document(
-    payload: Any, *, canonical_order: bool = False, expression_dicts: bool = True,
-) -> dict[str, Any]:
-    """Index a typed payload as a shared DAG without serializing it."""
+def to_document(payload: Any, *, canonical_order: bool = False) -> dict[str, Any]:
+    """Index TypedExpr values in a payload without serializing it."""
     roots: list[TypedExpr] = []
-    memo: dict[int, tuple[dict, TypedExpr]] = {}
-
-    def expression(root: dict) -> TypedExpr:
-        stack = [(root, False)]
-        while stack:
-            node, ready = stack.pop()
-            if id(node) in memo:
-                continue
-            args = node.get("args", [])
-            if not ready:
-                stack.append((node, True))
-                stack.extend((arg, False) for arg in reversed(args))
-                continue
-            data = dict(node)
-            if "args" in data:
-                data["args"] = [memo[id(arg)][1] for arg in args]
-            memo[id(node)] = (node, TypedExpr.from_data(data))
-        return memo[id(root)][1]
 
     def pack(value: Any) -> Any:
-        if expression_dicts and isinstance(value, dict) and "op" in value and "sort" in value:
-            value = expression(value)
         if isinstance(value, TypedExpr):
             index = len(roots)
             roots.append(value)

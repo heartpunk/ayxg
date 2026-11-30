@@ -13,10 +13,13 @@ import ipld_car
 from multiformats import CID, multihash, varint
 
 from ayxg import BoolSort, Declaration, QFAbvContext, QFAbvStep, QFAbvUpdate, QFAbvValuation, eval_step
-from ayxg.cbor_codec import decode_document, dumps, encode_document, loads
+from ayxg import model_schema
+from ayxg.cbor_codec import decode_document, encode_document, loads
 from ayxg.expr import TermSort, TypedExpr
 from ayxg.qfabv import decode_sort
-from programs import programs
+import car_schema
+from programs import Assignment, Direct, Edge, EdgeId, Error, Gap, Occurrence, Program, Summary, Symbolic, programs
+from schema_cases import examples as schema_examples
 from writer_cases import check_writer_cases
 
 
@@ -27,50 +30,30 @@ def model(site, width, value):
     value_reg = TypedExpr.var("value", TermSort.bv(width))
     pc_matches = op("eq", bv(64, site), rip)
     matches = op("eq", value_reg, bv(width, value))
-    normal = {
-        "source": site, "edge_id": {"static_occurrence_id": site, "outcome_id": 0},
-        "summary": {
-            "guard": op("bool_and", pc_matches, matches),
-            "target": {"kind": "address", "value": site + 1},
-            "mirrored_pc": bv(64, site + 1),
-            "simultaneous_update": [
-                {"name": "rip", "value": bv(64, site + 1)},
-                {"name": "value", "value": op("bv_add", value_reg, bv(width, value))},
-            ],
-        },
-    }
-    fault = {
-        "source": site, "edge_id": {"static_occurrence_id": site, "outcome_id": 1},
-        "jumpkind": "Ijk_SigFPE_IntDiv", "fault_kind": "integer_division",
-        "summary": {
-            "guard": op("bool_and", pc_matches, TypedExpr.negate(matches)),
-            "target": {"kind": "error"}, "mirrored_pc": rip, "simultaneous_update": [],
-        },
-    }
-    return {
-        "declarations": [{"name": name, "sort": TermSort.bv(w).to_data()} for name, w in
-                         [("rip", 64), ("value", width), ("unchanged", 8)]],
-        "occurrences": [{"static_occurrence_id": site}, {"static_occurrence_id": site + 1}],
-        "local_edges": [normal, fault],
-        "unmodeled": [{"static_occurrence_id": site + 1, "reason": "unsupported"}],
-    }
+    next_pc = bv(64, site + 1)
+    normal = Edge(site, EdgeId(site, 0), Summary(
+        op("bool_and", pc_matches, matches), Direct(site + 1), next_pc,
+        (Assignment("rip", next_pc), Assignment("value", op("bv_add", value_reg, bv(width, value)))),
+    ))
+    fault = Edge(site, EdgeId(site, 1), Summary(
+        op("bool_and", pc_matches, TypedExpr.negate(matches)), Error(), rip, (),
+    ), "Ijk_SigFPE_IntDiv", "integer_division")
+    declarations = (Declaration("rip", TermSort.bv(64)), Declaration("value", TermSort.bv(width)),
+                    Declaration("unchanged", TermSort.bv(8)))
+    return Program(declarations, (Occurrence(site), Occurrence(site + 1)), (normal, fault),
+                   (Gap(site + 1, "unsupported"),))
 
 
-def transitions(doc):
-    ctx = QFAbvContext(tuple(Declaration(d["name"], TermSort.from_data(d["sort"]))
-                             for d in doc["declarations"]))
+def successors(program, valuations):
+    ctx = QFAbvContext(program.declarations)
+    identity = QFAbvUpdate.identity(ctx)
+    slots = {decl.name: index for index, decl in enumerate(ctx.declarations)}
     steps = []
-    for edge in doc["local_edges"]:
-        summary = edge["summary"]
-        explicit = {entry["name"]: entry["value"] for entry in summary["simultaneous_update"]}
-        rhs = tuple(ctx.expression(explicit.get(d.name, TypedExpr.var(d.name, d.sort)),
-                                   decode_sort(d.sort)) for d in ctx.declarations)
-        steps.append(QFAbvStep(ctx.expression(summary["guard"], BoolSort()), QFAbvUpdate(ctx, ctx, rhs)))
-    return ctx, steps
-
-
-def successors(doc, valuations):
-    ctx, steps = transitions(doc)
+    for edge in program.local_edges:
+        rhs = list(identity.rhs)
+        for assignment in edge.summary.simultaneous_update:
+            rhs[slots[assignment.name]] = ctx.expression(assignment.value, decode_sort(assignment.value.sort))
+        steps.append(QFAbvStep(ctx.expression(edge.summary.guard, BoolSort()), QFAbvUpdate(ctx, ctx, tuple(rhs))))
     result = []
     for values in valuations:
         before = QFAbvValuation(ctx, values)
@@ -87,7 +70,7 @@ def check_outcomes(doc, site, width, value):
         ((site + 1, value, 173), [None, None]),
     ]:
         assert successors(doc, [raw]) == [expected]
-    assert doc["unmodeled"] == [{"static_occurrence_id": site + 1, "reason": "unsupported"}]
+    assert doc.unmodeled == (Gap(site + 1, "unsupported"),)
 
 
 def block(payload):
@@ -121,7 +104,12 @@ def block_event(cid, payload):
     typed = None
     if isinstance(value, list) and value[:1] == ["ayxg-cbor-v1"]:
         typed = decode_document(payload)["expression_dag"]
-    return ["block", bytes(cid).hex(), payload.hex(), observed(value), typed]
+    return {"kind": "block", "cid": bytes(cid).hex(), "payload": payload.hex(),
+            "value": observed(value), "typed": typed}
+
+
+def root_event(cid):
+    return {"kind": "root", "cid": bytes(cid).hex()}
 
 
 def normalized_roots(graph, declarations):
@@ -139,7 +127,7 @@ def normalized_roots(graph, declarations):
 
 def verified_events(data):
     roots, blocks = ipld_car.decode(data)
-    events = [["root", bytes(cid).hex()] for cid in roots]
+    events = [root_event(cid) for cid in roots]
     for cid, payload in blocks:
         payload = bytes(payload)
         if multihash.digest(payload, cid.hashfun) != cid.digest:
@@ -168,12 +156,12 @@ def check_typed_archive(data, physical):
         decls = doc["payload"]["declarations"]
         assert normalized_roots(doc["expression_dag"], decls) == normalized_roots(original["expression_dag"], decls)
         assert encode_document(doc) == raw
-        decoded[bytes(old_cid)] = loads(raw)
+        decoded[bytes(old_cid)] = model_schema.loads(raw, Program)
     return decoded
 
 
 def roundtrip(executable, models, multi_root, reverse, repeat):
-    contents = [block(dumps(doc)) for doc in models]
+    contents = [block(model_schema.dumps(doc)) for doc in models]
     index = block(dag_cbor.encode([cid for cid, _ in contents]))
     roots = [index[0], contents[-1][0]] if multi_root else [index[0]]
     physical = [index, *contents]
@@ -184,7 +172,7 @@ def roundtrip(executable, models, multi_root, reverse, repeat):
     data = generated_car(roots, physical)
     assert bytes(ipld_car.encode(roots, physical)) == data
     expected = verified_events(data)
-    assert expected == ([["root", bytes(cid).hex()] for cid in roots] +
+    assert expected == ([root_event(cid) for cid in roots] +
                         [block_event(cid, payload) for cid, payload in physical])
 
     # A different *valid* IPLD value under the original CID must fail the
@@ -230,26 +218,26 @@ def roundtrip(executable, models, multi_root, reverse, repeat):
     delivered = reports[0]["events"]
     assert len(delivered) == len(expected)
     for actual, oracle in zip(delivered, expected, strict=True):
-        if oracle[0] == "root" or oracle[-1] is None:
+        if oracle["kind"] == "root" or oracle["typed"] is None:
             assert actual == oracle
         else:
-            assert actual[:-1] == oracle[:-1]
-            declarations = loads(bytes.fromhex(oracle[2]))["declarations"]
-            assert normalized_roots(actual[-1], declarations) == normalized_roots(oracle[-1], declarations)
+            assert actual | {"typed": oracle["typed"]} == oracle
+            declarations = loads(bytes.fromhex(oracle["payload"]))["declarations"]
+            assert normalized_roots(actual["typed"], declarations) == normalized_roots(oracle["typed"], declarations)
     for case, row in zip(corrupt, reports[1:], strict=True):
         assert isinstance(row.get("error"), str) and row["error"], (case, row)
 
     # Reassemble the logical CID graph solely from what Lean delivered.
-    by_cid = {event[1]: event for event in delivered[len(roots):]}
-    links = dag_cbor.decode(bytes.fromhex(by_cid[bytes(index[0]).hex()][2]))
+    by_cid = {event["cid"]: event for event in delivered if event["kind"] == "block"}
+    links = dag_cbor.decode(bytes.fromhex(by_cid[bytes(index[0]).hex()]["payload"]))
     assert links == [cid for cid, _ in contents]
     recovered = []
     for original, cid in zip(models, links, strict=True):
         event = by_cid[bytes(cid).hex()]
-        wire = bytes.fromhex(event[2])
-        restored = loads(wire)
+        wire = bytes.fromhex(event["payload"])
+        restored = model_schema.loads(wire, Program)
         assert restored == original
-        assert dumps(restored) == wire
+        assert model_schema.dumps(restored) == wire
         assert hashlib.sha256(wire).digest() == cid.raw_digest
         recovered.append((restored, from_terms[bytes(cid)]))
     return recovered
@@ -266,6 +254,16 @@ def main(executable):
         cid, payload = block(dag_cbor.encode("valid"))
         assert closed.read_bytes() == generated_car([cid], [(cid, payload)])
         assert set(Path(directory).iterdir()) == {destination, closed}
+
+    with tempfile.TemporaryDirectory() as directory:
+        source, rewritten = (Path(directory) / name for name in ("python.cbor", "lean.cbor"))
+        records = schema_examples(car_schema, "Record")
+        for record in records:
+            model_schema.dump(record, source)
+            write_with_lean(executable, "--schema-rewrite", source, rewritten)
+            assert model_schema.load(rewritten, type(record)) == record
+            assert rewritten.read_bytes() == source.read_bytes()
+    print(f"{len(records)} schema-derived models round-tripped byte for byte through Python and Lean.")
 
     @settings(max_examples=24, derandomize=True, deadline=None)
     @given(st.sampled_from([1, 8, 64, 65, 128, 257]), st.integers(0, 2**257 - 1))
@@ -290,7 +288,7 @@ def main(executable):
             write_with_lean(executable, "--fresh", path, str(width), str(value))
             actual = path.read_bytes()
         assert actual == bytes(ipld_car.encode([cid], [(cid, raw)]))
-        assert verified_events(actual) == [["root", bytes(cid).hex()], block_event(cid, raw)]
+        assert verified_events(actual) == [root_event(cid), block_event(cid, raw)]
         terms = loads(raw)["terms"]
         assert terms[0] is terms[2] and terms[1].args[0] is terms[1].args[1]
 
@@ -303,8 +301,8 @@ def main(executable):
                        ((1 << (width - 1)) | seed) % (1 << width)) for index, width in enumerate(widths)]
         recovered = roundtrip(executable, [model(*params) for params in parameters], multi_root, reverse, repeat)
         for (doc, native), params in zip(recovered, parameters, strict=True):
-            successful, faulting = doc["local_edges"]
-            assert successful["summary"]["guard"].args[0] is faulting["summary"]["guard"].args[0]
+            successful, faulting = doc.local_edges
+            assert successful.summary.guard.args[0] is faulting.summary.guard.args[0]
             check_outcomes(doc, *params)
             check_outcomes(native, *params)
 
@@ -314,10 +312,9 @@ def main(executable):
         original, valuations = case
         (restored, native), = roundtrip(executable, [original], False, reverse, False)
         assert successors(original, valuations) == successors(restored, valuations) == successors(native, valuations)
-        for edge in restored["local_edges"]:
-            summary = edge["summary"]
-            if summary["target"]["kind"] == "symbolic":
-                assert summary["target"]["value"] is summary["mirrored_pc"]
+        for edge in restored.local_edges:
+            if isinstance(edge.summary.target, Symbolic):
+                assert edge.summary.target.value is edge.summary.mirrored_pc
 
     property_test()
     program_roundtrip()

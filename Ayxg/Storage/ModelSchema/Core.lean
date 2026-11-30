@@ -1,0 +1,328 @@
+import Ayxg.Storage.CborArtifact
+import Lean.Elab.Deriving.Basic
+import Lean.Elab.Deriving.Util
+
+/-! Named codecs for records in existing indexed DAG-CBOR artifacts. -/
+namespace Ayxg.Storage.ModelSchema
+
+open Ayxg.QfAbv
+open Car (Value)
+open CborArtifact (Artifact)
+
+private abbrev EncodeM (Γ : Ctx) := StateT (Array (TypedExpr Γ)) (Except String)
+private abbrev DecodeM (Γ : Ctx) := ReaderT (Array (TypedExpr Γ)) (Except String)
+
+/-- A payload schema. Derive it for records with named fields and for
+    nonrecursive tagged sums. An expression field uses the artifact's shared
+    node table, with its context and sort checked at the codec boundary. -/
+class Schema (α : Type) where
+  put {Γ : Ctx} : α → EncodeM Γ Value
+  get {Γ : Ctx} : Value → DecodeM Γ α
+
+private def fields : Value → Except String (Array (String × Value))
+  | .map entries => .ok entries
+  | _ => .error "expected a record"
+
+private def field (entries : Array (String × Value)) (name : String) : Except String Value :=
+  match entries.find? (fun entry => entry.1 == name) with
+  | some entry => .ok entry.2
+  | none => .error s!"missing field {name}"
+
+private def requiredFields (entries : Array (String × Value))
+    (names : Array String) : Except String Unit := do
+  unless entries.size == names.size && names.all (fun name => entries.any (·.1 == name)) do
+    throw "record fields disagree with schema"
+
+private def putFields (entries : Array (String × EncodeM Γ Value)) : EncodeM Γ Value := do
+  -- Match the canonical lexical root traversal used by the Python writer.
+  let entries := entries.qsort (fun left right => left.1 < right.1)
+  return .map (← entries.mapM fun (name, put) => do return (name, ← put))
+
+private def getFields (value : Value) (names : Array String) : DecodeM Γ (Array (String × Value)) :=
+  fun _ => do
+    let entries ← fields value
+    requiredFields entries names
+    return entries
+
+private def getField [Schema α] (entries : Array (String × Value))
+    (name : String) : DecodeM Γ α := fun roots => do
+  let value ← field entries name
+  (Schema.get value).run roots
+
+private def getTag (value : Value) : DecodeM Γ (String × Array (String × Value)) := fun _ => do
+  let entries ← fields value
+  let .text tag ← field entries "kind" | throw "expected a text sum tag"
+  let rest := entries.filter (·.1 != "kind")
+  unless rest.size + 1 == entries.size do throw "duplicate sum tag"
+  return (tag, rest)
+
+private def rootRef (index : Nat) : Value := .map #[("$expr", .int (Int.ofNat index))]
+
+private def getRoot (value : Value) : DecodeM Γ (TypedExpr Γ) := fun roots => do
+  let .map #[("$expr", .int (.ofNat index))] := value | throw "expected an expression root"
+  let some result := roots[index]? | throw "expression root outside table"
+  return result
+
+private def putRoot (value : TypedExpr Γ) : EncodeM Γ Value := do
+  let roots ← get
+  set (roots.push value)
+  return rootRef roots.size
+
+instance {Δ : Ctx} {s : TermSort} : Schema (Expr Δ s) where
+  put {Γ} value := do
+    if h : Δ = Γ then putRoot ⟨s, h ▸ value⟩
+    else throw "expression context differs from artifact context"
+  get {Γ} value := do
+    let expression ← getRoot value
+    let typed ← liftM (JsonCodec.asSort s expression)
+    if h : Γ = Δ then pure (h ▸ typed)
+    else throw "expression context differs from artifact context"
+
+instance {Δ : Ctx} : Schema (TypedExpr Δ) where
+  put {Γ} value := do
+    if h : Δ = Γ then putRoot (h ▸ value)
+    else throw "expression context differs from artifact context"
+  get {Γ} value := do
+    let expression ← getRoot value
+    if h : Γ = Δ then pure (h ▸ expression)
+    else throw "expression context differs from artifact context"
+
+instance : Schema Unit where
+  put _ := pure .null
+  get
+    | .null => pure ()
+    | _ => throw "expected null"
+
+instance : Schema Bool where
+  put value := pure (.bool value)
+  get
+    | .bool value => pure value
+    | _ => throw "expected a Boolean"
+
+instance : Schema String where
+  put value := pure (.text value)
+  get
+    | .text value => pure value
+    | _ => throw "expected text"
+
+instance : Schema ByteArray where
+  put value := pure (.bytes value)
+  get
+    | .bytes value => pure value
+    | _ => throw "expected bytes"
+
+private def finiteFloat (bits : UInt64) : Bool :=
+  (bits >>> 52) &&& 0x7ff != 0x7ff
+
+instance : Schema Float where
+  put value :=
+    if finiteFloat value.toBits then pure (.floatBits value.toBits)
+    else throw "expected a finite floating-point value"
+  get
+    | .floatBits bits =>
+      if finiteFloat bits then pure (Float.ofBits bits)
+      else throw "expected a finite floating-point value"
+    | _ => throw "expected a floating-point value"
+
+instance : Schema Int where
+  put value := pure (.int value)
+  get
+    | .int value => pure value
+    | _ => throw "expected an integer"
+
+instance : Schema Nat where
+  put value := pure (.int (Int.ofNat value))
+  get
+    | .int (.ofNat value) => pure value
+    | _ => throw "expected a natural number"
+
+instance {width : Nat} : Schema (BitVec width) where
+  put value := Schema.put value.toNat
+  get value := do
+    let n : Nat ← Schema.get value
+    if n == 0 || n.log2 < width then pure (BitVec.ofNat width n)
+    else throw "bit-vector value exceeds its width"
+
+instance [Schema α] : Schema (Option α) where
+  put
+    | none => pure .null
+    | some value => do
+      let encoded ← Schema.put value
+      if let .null := encoded then throw "present optional value encodes as null"
+      return encoded
+  get
+    | .null => pure none
+    | value => some <$> Schema.get value
+
+instance [Schema α] {p : α → Prop} [DecidablePred p] : Schema (Subtype p) where
+  put value := Schema.put value.val
+  get wire := do
+    let value : α ← Schema.get wire
+    if h : p value then pure ⟨value, h⟩
+    else throw "decoded record does not satisfy its declared invariant"
+
+instance [Schema α] : Schema (Array α) where
+  put values := return .array (← values.mapM Schema.put)
+  get
+    | .array values => values.mapM Schema.get
+    | _ => throw "expected an array"
+
+instance [Schema α] : Schema (List α) where
+  put values := Schema.put values.toArray
+  get value := do
+    let values : Array α ← Schema.get value
+    return values.toList
+
+instance [Schema α] [Schema β] : Schema (α × β) where
+  put value := return .array #[← Schema.put value.1, ← Schema.put value.2]
+  get
+    | .array #[left, right] => return (← Schema.get left, ← Schema.get right)
+    | _ => throw "expected a pair"
+
+private def sortValue : TermSort → Value
+  | .bool => .map #[("kind", .text "bool")]
+  | .bv width => .map #[("kind", .text "bv"), ("width", .int (Int.ofNat width))]
+  | .array indexWidth valueWidth =>
+    .map #[("kind", .text "array"), ("index_width", .int (Int.ofNat indexWidth)),
+      ("value_width", .int (Int.ofNat valueWidth))]
+  | .fp format =>
+    .map #[("kind", .text "fp"), ("exponent_bits", .int (Int.ofNat format.exponentBits)),
+      ("significand_bits", .int (Int.ofNat format.significandBits))]
+  | .roundingMode => .map #[("kind", .text "rm")]
+
+private def validSortWidths : TermSort → Bool
+  | .bv width => decide (width > 0)
+  | .array indexWidth valueWidth => decide (indexWidth > 0 ∧ valueWidth > 0)
+  | _ => true
+
+instance : Schema TermSort where
+  put sort :=
+    if validSortWidths sort then pure (sortValue sort) else throw "sort widths must be positive"
+  get value := fun _ => do
+    let sort ← CborArtifact.fieldValue value >>= JsonCodec.sortOf
+    unless validSortWidths sort do throw "sort widths must be positive"
+    let expected ← fields (sortValue sort)
+    requiredFields (← fields value) (expected.map Prod.fst)
+    return sort
+
+/-- Package a schema value without a JSON serialization or client-managed
+    expression indices. This is also the entry point for paged archives. -/
+def toArtifact (Γ : Ctx) [Schema α] (value : α) : Except String Artifact := do
+  let (payload, roots) ← (Schema.put (Γ := Γ) value).run #[]
+  Artifact.ofRoots roots.toList payload
+
+def fromArtifact (Γ : Ctx) [Schema α] (artifact : Artifact) : Except String α := do
+  let roots ← artifact.readRoots Γ
+  (Schema.get (Γ := Γ) artifact.payload).run roots.toArray
+
+def encode (Γ : Ctx) [Schema α] (value : α) : IO ByteArray := do
+  (← IO.ofExcept (toArtifact Γ value)).encode
+
+/-- Native parsing crosses the existing DAG-CBOR FFI boundary. The typed
+    context, sort, and field checks are performed by Lean afterwards. -/
+def decode (Γ : Ctx) [Schema α] (bytes : ByteArray) : IO α := do
+  let artifact ← IO.ofExcept (CborArtifact.unpack (← Car.decodeDagCbor bytes))
+  IO.ofExcept (fromArtifact Γ artifact)
+
+def readFile (Γ : Ctx) [Schema α] (path : System.FilePath) : IO α := do
+  IO.ofExcept (fromArtifact Γ (← CborArtifact.readFile path))
+
+def writeFile (Γ : Ctx) [Schema α] (path : System.FilePath) (value : α) : IO Unit := do
+  (← IO.ofExcept (toArtifact Γ value)).writeFile path
+
+section Deriving
+
+open Lean Lean.Elab Lean.Elab.Command Lean.Elab.Deriving Lean.Meta Lean.Parser.Term
+
+private def putNamed (names : Array Name) (values : Array Term)
+    (tag : Option String := none) : TermElabM Term := do
+  let mut pairs ← (names.zip values).mapM fun (name, value) =>
+    `(($(quote name.getString!), Schema.put $value))
+  if let some tag := tag then
+    pairs := pairs.push (← `(("kind", pure (Car.Value.text $(quote tag)))))
+  `(putFields #[$pairs,*])
+
+private def getNamed (object : Term) (names : Array Name) (fieldVars : Array Ident)
+    (result : Term) : TermElabM Term := do
+  if names.isEmpty then
+    return ← `(getFields $object #[] *> pure $result)
+  let keys := names.map (fun name => quote name.getString!)
+  let entries := mkIdent (← mkFreshUserName `entries)
+  let getters ← keys.mapM fun key => `(doElem| getField $entries:ident $key)
+  `(do
+    let $entries:ident ← getFields $object #[$keys,*]
+    $[let $fieldVars:ident ← $getters]*
+    return $result)
+
+private def recordBodies (declName : Name) (input record : Ident) : TermElabM (Term × Term) := do
+  let names := getStructureFieldsFlattened (← getEnv) declName (includeSubobjectFields := false)
+  let projections := names.map mkIdent
+  let values ← projections.mapM fun projection => `(($record:ident).$projection:ident)
+  let fieldVars ← names.mapM fun name => mkIdent <$> mkFreshUserName name
+  let result ← `({ $[$projections:ident := $fieldVars:ident],* })
+  return (← putNamed names values, ← getNamed (← `($input:ident)) names fieldVars result)
+
+private def sumBodies (indVal : InductiveVal) (input value : Ident) : TermElabM (Term × Term) := do
+  let tag := mkIdent (← mkFreshUserName `tag)
+  let fields := mkIdent (← mkFreshUserName `fields)
+  let mut encoders : Array (TSyntax ``Parser.Term.matchAlt) := #[]
+  let mut decoders : Array (TSyntax ``Parser.Term.matchAlt) := #[]
+  for ctorName in indVal.ctors do
+    let constructor ← getConstInfoCtor ctorName
+    let constructorIdent := mkCIdent ctorName
+    let tagText := ctorName.getString!
+    let tagValue := quote tagText
+    let names ← forallTelescopeReducing constructor.type fun bindings _ => do
+      let mut names := #[]
+      for i in [:constructor.numFields] do
+        let localDecl ← bindings[indVal.numParams + i]!.fvarId!.getDecl
+        let name := localDecl.userName
+        if name.hasMacroScopes || !localDecl.binderInfo.isExplicit then
+          throwError "Schema sum arguments must be explicit, named fields"
+        if name.getString! == "kind" then
+          throwError "Schema sum fields cannot use the discriminator name 'kind'"
+        names := names.push name
+      return names
+    let fieldVars ← names.mapM fun name => mkIdent <$> mkFreshUserName name
+    let mut patterns := #[]
+    for _ in [:indVal.numParams] do patterns := patterns.push (← `(_))
+    for fieldVar in fieldVars do patterns := patterns.push (← `($fieldVar:ident))
+    let lhs ← `(@$constructorIdent:ident $patterns:term*)
+    let encodeBody ← putNamed names (← fieldVars.mapM fun fieldVar => `($fieldVar:ident)) (some tagText)
+    encoders := encoders.push (← `(matchAltExpr| | $lhs => $encodeBody))
+    let result ← `($constructorIdent:ident $fieldVars:ident*)
+    let decodeBody ← getNamed (← `(Car.Value.map $fields:ident)) names fieldVars result
+    decoders := decoders.push (← `(matchAltExpr| | $tagValue => $decodeBody))
+  let encodeBody ← `(match $value:ident with $encoders:matchAlt*)
+  let decodeBody ← `(getTag $input:ident >>= fun ($tag:ident, $fields:ident) =>
+    match $tag:ident with
+    $decoders:matchAlt*
+    | _ => throw "unknown sum tag")
+  return (encodeBody, decodeBody)
+
+private def deriveSchema (declarations : Array Name) : CommandElabM Bool := do
+  if declarations.isEmpty then return false
+  for name in declarations do
+    let command ← liftTermElabM do
+      let info ← getConstInfoInduct name
+      if info.numIndices != 0 || info.isRec || info.isNested then
+        throwError "Schema derivation supports nonrecursive records and sums without indices"
+      let header ← mkHeader ``Schema 0 info
+      let record := mkIdent (← mkFreshUserName `record)
+      let input := mkIdent (← mkFreshUserName `input)
+      let (put, get) ←
+        if isStructure (← getEnv) name then recordBodies name input record
+        else sumBodies info input record
+      let binders := header.binders
+      let target := header.targetType
+      `(instance $binders:bracketedBinder* : Schema $target where
+          put $record:ident := $put
+          get $input:ident := $get)
+    elabCommand command
+  return true
+
+initialize Lean.Elab.registerDerivingHandler ``Schema deriveSchema
+
+end Deriving
+
+end Ayxg.Storage.ModelSchema

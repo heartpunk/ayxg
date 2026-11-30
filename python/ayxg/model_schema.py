@@ -3,22 +3,32 @@
 Schemas are frozen dataclasses with resolved type annotations. A field may
 declare an alternate wire name with ``metadata={"alias": "wire_name"}``.
 Record variants use a shared field with a distinct one-value ``Literal`` in
-each arm. ``Annotated[TypedExpr, sort]`` checks an expression's ``TermSort``.
+each arm. ``TermSort`` uses its compact artifact map, and
+``Annotated[TypedExpr, sort]`` checks an expression's sort.
 The key ``$expr`` is reserved by the underlying artifact format.
 """
 from __future__ import annotations
 
-from dataclasses import MISSING, Field, fields, is_dataclass
+from dataclasses import Field, fields, is_dataclass
 from functools import cache
 from itertools import repeat
 from os import PathLike, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import UnionType
-from typing import Annotated, Any, Literal, TypeVar, Union, cast, get_args, get_origin, get_type_hints
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    TypeVar,
+    Union,
+    cast,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 from . import cbor_codec
-from .codec import to_document
 from .expr import TermSort, TypedExpr
 
 T = TypeVar("T")
@@ -45,6 +55,8 @@ def _shape(annotation: Any, *, wire: bool) -> tuple[type, ...]:
     origin = get_origin(annotation)
     if annotation in _SCALARS or annotation is TypedExpr:
         return (annotation,)
+    if annotation is TermSort:
+        return (dict if wire else TermSort,)
     if origin is Annotated:
         return (TypedExpr,)
     if origin is Literal:
@@ -83,7 +95,7 @@ def _union_layout(annotation: Any) -> tuple[dict[type, Any], tuple[str, dict] | 
     for shape, arms in groups.items():
         if len(arms) == 1:
             shapes[shape] = arms[0]
-        elif shape is dict and all(is_dataclass(arm) for arm in arms):
+        elif shape is dict and all(arm is not TermSort and is_dataclass(arm) for arm in arms):
             tagged = _discriminator(arms)
         else:
             raise ValueError(f"union alternatives have ambiguous {shape.__name__} representations")
@@ -96,7 +108,7 @@ def _validate(annotation: Any, seen: set[int]) -> None:
         return
     seen.add(key)
     origin, args = get_origin(annotation), get_args(annotation)
-    if annotation in _SCALARS or annotation is TypedExpr:
+    if annotation in _SCALARS or annotation in (TermSort, TypedExpr):
         return
     if origin is Annotated:
         if len(args) != 2 or args[0] is not TypedExpr or not isinstance(args[1], TermSort):
@@ -121,6 +133,12 @@ def _validate(annotation: Any, seen: set[int]) -> None:
         _validate(child, seen)
 
 
+@cache
+def _validate_model(model_type: type) -> None:
+    _record(model_type)
+    _validate(model_type, set())
+
+
 def _branch(value: Any, annotation: Any, decode: bool, path: str) -> Any:
     shapes, tagged = _union_layout(annotation)
     if not decode:
@@ -139,6 +157,20 @@ def _branch(value: Any, annotation: Any, decode: bool, path: str) -> Any:
     raise ValueError(f"{path} does not match any union alternative")
 
 
+def _same_field(left: Any, right: Any) -> bool:
+    if left is right:
+        return True
+    if type(left) is not type(right) or isinstance(left, TypedExpr):
+        return False
+    if type(left) is list:
+        return len(left) == len(right) and all(_same_field(a, b) for a, b in zip(left, right))
+    if type(left) is dict:
+        return left.keys() == right.keys() and all(_same_field(item, right[key]) for key, item in left.items())
+    if type(left) is float:
+        return left.hex() == right.hex()
+    return left == right
+
+
 def _convert_record(value: Any, annotation: type, decode: bool, path: str) -> Any:
     layout = _record(annotation)
     if not decode:
@@ -148,38 +180,28 @@ def _convert_record(value: Any, annotation: type, decode: bool, path: str) -> An
                 for key, item, child in layout}
     if type(value) is not dict:
         raise ValueError(f"{path} must be a record")
-    unknown = value.keys() - {key for key, _, _ in layout}
-    if unknown:
-        raise ValueError(f"{path} has unknown fields {sorted(unknown)!r}")
-    kwargs = {}
-    read_only = []
+    expected = {key for key, _, _ in layout}
+    if value.keys() != expected:
+        missing, unknown = expected - value.keys(), value.keys() - expected
+        raise ValueError(f"{path} fields disagree with schema: missing {sorted(missing)!r}, unknown {sorted(unknown)!r}")
+    arguments = {}
     for key, item, child in layout:
-        location = f"{path}.{key}"
-        if key in value:
-            converted = _convert(value[key], child, True, location)
-            if item.init:
-                kwargs[item.name] = converted
-            else:
-                read_only.append((item, location, converted))
-        elif item.init and item.default is MISSING and item.default_factory is MISSING:
-            raise ValueError(f"{location} is required")
-    record = annotation(**kwargs)
-    for item, location, encoded in read_only:
-        actual = getattr(record, item.name)
-        if type(actual) is not type(encoded) or actual != encoded:
-            raise ValueError(f"{location} disagrees with its declared value")
-    for key, item, child in layout:
-        if key not in value:
-            if not hasattr(record, item.name):
-                raise ValueError(f"{path}.{key} has no value")
-            _convert(getattr(record, item.name), child, False, f"{path}.{key}")
-    return record
+        converted = _convert(value[key], child, True, f"{path}.{key}")
+        if item.init:
+            arguments[item.name] = converted
+    return annotation(**arguments)
 
 
 def _convert(value: Any, annotation: Any, decode: bool, path: str) -> Any:
     origin, args = get_origin(annotation), get_args(annotation)
     if origin in (Union, UnionType):
         return _convert(value, _branch(value, annotation, decode, path), decode, path)
+    if annotation is TermSort:
+        if decode:
+            return TermSort.from_data(value, path)
+        if type(value) is not TermSort:
+            raise ValueError(f"{path} must be a TermSort")
+        return value.to_data()
     if annotation is TypedExpr or origin is Annotated:
         if not isinstance(value, TypedExpr) or (args and value.sort != args[1]):
             raise ValueError(f"{path} must be a typed expression of the declared sort")
@@ -214,18 +236,20 @@ def _convert(value: Any, annotation: Any, decode: bool, path: str) -> Any:
 def dumps(model: object) -> bytes:
     """Encode a frozen dataclass instance using its declared schema."""
     model_type = type(model)
-    _record(model_type)
-    _validate(model_type, set())
-    payload = _convert_record(model, model_type, False, model_type.__name__)
-    return cbor_codec.encode_document(to_document(payload, canonical_order=True, expression_dicts=False))
+    _validate_model(model_type)
+    payload = _convert(model, model_type, False, model_type.__name__)
+    return cbor_codec.dumps(payload)
 
 
 def loads(data: bytes, model_type: type[T]) -> T:
     """Read a DAG-CBOR block as an instance of the declared frozen dataclass."""
-    _record(model_type)
-    _validate(model_type, set())
+    _validate_model(model_type)
     payload = cbor_codec.loads(data)
-    return cast(T, _convert_record(payload, model_type, True, model_type.__name__))
+    name = model_type.__name__
+    model = _convert(payload, model_type, True, name)
+    if not _same_field(payload, _convert(model, model_type, False, name)):
+        raise ValueError(f"{name} constructor changed a serialized field")
+    return cast(T, model)
 
 
 def dump(model: object, path: str | PathLike[str]) -> None:

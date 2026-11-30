@@ -47,7 +47,7 @@ class NativeCodecTest(unittest.TestCase):
             self.assertIs(loaded.guard.args[0], loaded.targets[1].expression)
         payload = codec.loads(model_schema.dumps(model))
         for changes in ({"guard": address}, {"targets": [{"kind": "missing"}]}, {"unexpected": 1}):
-            raw = codec.encode_document(to_document(payload | changes, expression_dicts=False))
+            raw = codec.dumps(payload | changes)
             with self.assertRaises(ValueError):
                 model_schema.loads(raw, Model)
 

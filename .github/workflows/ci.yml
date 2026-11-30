@@ -53,6 +53,7 @@ jobs:
             PYTHONPATH=python python -m pytest -p no:cacheprovider -q tests/unit
             lake exe cache get
             lake build Ayxg
+            PYTHONPATH=python python -m ayxg.schema_codegen tests/car/schema.json --python tests/car/car_schema.py --lean tests/car/CarSchema.lean
             lake build carDifferential
             PYTHONPATH=python "$AYXG_CAR_ORACLE/bin/python" tests/car/differential.py .lake/build/bin/carDifferential
             PYTHONPATH=python python tests/tools/bvsrem_cross_language_pbt.py
