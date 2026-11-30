@@ -57,6 +57,8 @@ class NativeCodecTest(unittest.TestCase):
         huge_sort = TermSort.bv(1 << 65)
         term = TypedExpr.from_data({"op": "var", "sort": huge_sort.to_data(), "index": 0})
         self.assertEqual(codec.loads(codec.dumps(term)), term)
+        huge_literal = TypedExpr.bv_lit(1 << 65, 1)
+        self.assertEqual(codec.loads(codec.dumps(huge_literal)), huge_literal)
         self.assertEqual(dag_cbor.decode(codec.dumps(ns))[-1],
                          [0, [-3, 1, (2**256).to_bytes(33, "big")],
                           [-3, 1, (2**64+1).to_bytes(9, "big")], -2**64, 2**64-1,

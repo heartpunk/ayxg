@@ -282,7 +282,7 @@ class TypedExpr:
                 self.sort.kind != "bv"
                 or type(self.value) is not int
                 or self.value < 0
-                or self.value >= (1 << self.sort.require_bv_width())
+                or self.value.bit_length() > self.sort.require_bv_width()
             ):
                 raise ArtifactError(
                     "bv_lit value must be canonical for its positive width"
