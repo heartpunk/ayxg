@@ -3,6 +3,9 @@
 
 extern lean_obj_res ayxg_rs_car_fold(const uint8_t *, size_t, lean_obj_arg, b_lean_obj_arg, b_lean_obj_arg);
 extern lean_obj_res ayxg_rs_decode_dag_cbor(const uint8_t *, size_t);
+extern bool ayxg_rs_cid_is_canonical(const uint8_t *, size_t);
+extern uint8_t ayxg_rs_verify_block(const uint8_t *, size_t, const uint8_t *, size_t);
+extern lean_obj_res ayxg_rs_dag_cbor_cid(const uint8_t *, size_t);
 
 LEAN_EXPORT lean_obj_res ayxg_car_fold(b_lean_obj_arg path, lean_obj_arg initial,
                                       b_lean_obj_arg root, b_lean_obj_arg block) {
@@ -12,6 +15,19 @@ LEAN_EXPORT lean_obj_res ayxg_car_fold(b_lean_obj_arg path, lean_obj_arg initial
 
 LEAN_EXPORT lean_obj_res ayxg_car_decode_dag_cbor(b_lean_obj_arg bytes) {
     return ayxg_rs_decode_dag_cbor(lean_sarray_cptr(bytes), lean_sarray_size(bytes));
+}
+
+LEAN_EXPORT uint8_t ayxg_car_cid_is_canonical(b_lean_obj_arg cid) {
+    return ayxg_rs_cid_is_canonical(lean_sarray_cptr(cid), lean_sarray_size(cid));
+}
+
+LEAN_EXPORT uint8_t ayxg_car_verify_block(b_lean_obj_arg cid, b_lean_obj_arg payload) {
+    return ayxg_rs_verify_block(lean_sarray_cptr(cid), lean_sarray_size(cid),
+                                lean_sarray_cptr(payload), lean_sarray_size(payload));
+}
+
+LEAN_EXPORT lean_obj_res ayxg_car_dag_cbor_cid(b_lean_obj_arg payload) {
+    return ayxg_rs_dag_cbor_cid(lean_sarray_cptr(payload), lean_sarray_size(payload));
 }
 
 /* Boxed IO closures take a world argument. lean_apply consumes the closure

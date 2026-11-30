@@ -1,5 +1,7 @@
 use futures::{executor::block_on, io::AllowStdIo, StreamExt};
-use rs_car::CarReader;
+use ipld_core::cid::multihash::Multihash;
+use rs_car::{CarReader, Cid};
+use sha2::{Digest, Sha256};
 mod dag_cbor;
 use std::{
     ffi::{c_char, c_void},
@@ -52,6 +54,61 @@ impl Drop for Accumulator {
 struct CountedReader<'a, R> {
     inner: R,
     bytes: &'a AtomicU64,
+}
+
+const SHA2_256: u64 = 0x12;
+const BLAKE2B_256: u64 = 0xb220;
+const DAG_CBOR: u64 = 0x71;
+
+fn canonical_cid(bytes: &[u8]) -> Option<Cid> {
+    let cid = Cid::try_from(bytes).ok()?;
+    // Cid::try_from accepts bytes following the CID.
+    (cid.to_bytes() == bytes).then_some(cid)
+}
+
+#[no_mangle]
+unsafe extern "C" fn ayxg_rs_cid_is_canonical(data: *const u8, len: usize) -> bool {
+    canonical_cid(slice::from_raw_parts(data, len)).is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn ayxg_rs_verify_block(
+    cid: *const u8,
+    cid_len: usize,
+    data: *const u8,
+    len: usize,
+) -> u8 {
+    let Some(cid) = canonical_cid(slice::from_raw_parts(cid, cid_len)) else {
+        return 1;
+    };
+    let payload = slice::from_raw_parts(data, len);
+    let expected = cid.hash().digest();
+    // Match the algorithms accepted by the pinned rs-car reader.
+    let matches = match cid.hash().code() {
+        0 => payload == expected,
+        SHA2_256 => Sha256::digest(payload).as_slice() == expected,
+        BLAKE2B_256 => {
+            blake2b_simd::Params::new()
+                .hash_length(32)
+                .hash(payload)
+                .as_bytes()
+                == expected
+        }
+        _ => return 2,
+    };
+    if matches {
+        0
+    } else {
+        3
+    }
+}
+
+#[no_mangle]
+unsafe extern "C" fn ayxg_rs_dag_cbor_cid(data: *const u8, len: usize) -> Obj {
+    let digest = Sha256::digest(slice::from_raw_parts(data, len));
+    let hash = Multihash::wrap(SHA2_256, &digest).expect("SHA-256 fills 32 bytes");
+    let cid = Cid::new_v1(DAG_CBOR, hash);
+    ayxg_lean_ok(lean_bytes(&cid.to_bytes()))
 }
 
 impl<R: Read> Read for CountedReader<'_, R> {

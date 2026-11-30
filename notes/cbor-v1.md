@@ -40,9 +40,16 @@ is integer zero for positive and one for negative, and the magnitude is a
 minimal, big-endian byte string. The convention also covers sort dimensions.
 All marker values are unambiguous because source arrays carry tag zero.
 
-Install the `ayxg[cbor]` Python extra or depend on Bazel target `//:cbor_codec`.
+Use the flake's `car-python` environment or the Bazel target `//:cbor_codec`.
 `ayxg.cbor_codec.dumps/loads` work directly on typed Python payloads.
 `encode_document/decode_document` work on indexed AYXG DAG documents.
 `pack_document/unpack_document` use the corresponding IPLD values in memory.
 Both existing dense and sparse WRUH update representations retain their
 original schema identifiers, declarations, assignment order and presence.
+
+In Lean, `CborArtifact.Artifact.pack` preserves the indices of an existing
+artifact, including unused nodes and repeated root slots. `Artifact.ofRoots`
+builds the DAG from typed expressions. Its payload can refer to the supplied
+roots with single-field maps such as `{"$expr": 0}`. `Artifact.encode` returns
+the bytes of one block. To write an archive, compute its binary CID with
+`Car.dagCborCid` and pass the CID and bytes to the emitter in `Car.writeFile`.

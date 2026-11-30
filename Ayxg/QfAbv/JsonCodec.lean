@@ -250,7 +250,9 @@ private partial def writeExprWith {Γ : Ctx} {s : TermSort} (keyOf : NodeKey) (e
   let index ← match s, e with
   | _, .var v => emit s "var" [] [("index", toJson (varIndex v))]
   | _, .boolLit b => emit s "bool_lit" [] [("value", toJson b)]
-  | _, .bvLit w v => emit s "bv_lit" [] [("value", toJson (v % 2^w))]
+  | _, .bvLit w v =>
+    let value := if v == 0 || v.log2 < w then v else v % 2^w
+    emit s "bv_lit" [] [("value", toJson value)]
   | _, .rmLit r => emit s "rm_lit" [] [("value", toJson (modeString r))]
   | _, .letPar bs body => do
     let (decls, rhs) ← writeBindingsWith keyOf bs

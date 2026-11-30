@@ -12,11 +12,13 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 name = "ayxg-car"
 version = "0.1.0"
 dependencies = [
+ "blake2b_simd",
  "cc",
  "futures",
  "ipld-core",
  "rs-car",
  "serde_ipld_dagcbor",
+ "sha2",
 ]
 
 [[package]]

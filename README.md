@@ -3,10 +3,14 @@
 A symbolic transition system library with Python and Lean implementations and tested execution correspondence.
 
 Store indexed artifacts as [DAG-CBOR](notes/cbor-v1.md) with
-`ayxg.cbor_codec.dumps` and `loads`. In Lean, `Ayxg.Storage.Car.foldFile`
-streams and verifies CAR blocks using Rust's `rs-car`.
-`Ayxg.Storage.CborArtifact.unpack` and `Artifact.readRoots` recover the typed
-expressions in their declaration context.
+`ayxg.cbor_codec.dumps` and `loads`. The Python JSON interface remains
+`ayxg.codec.dumps` and `loads`.
+
+In Lean, import `Ayxg.Storage.CborArtifact`. Use `Artifact.ofRoots` followed by
+`Artifact.encode` to emit a DAG-CBOR block from typed expressions, or
+`unpack` and `Artifact.readRoots` to recover the expressions in their declaration
+context. `Ayxg.Storage.Car.writeFile` writes a CARv1 from an ordered sequence
+of blocks, and `Car.foldFile` streams and verifies an archive using Rust's `rs-car`.
 
 From the checkout, `PYTHONPATH=python nix shell .#car-python -c python`
 opens Python with the codec dependencies. The `ci` shell supplies the independent
