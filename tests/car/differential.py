@@ -1,4 +1,4 @@
-"""Generated AYXG artifact and CARv1 round trips through the production readers."""
+"""Cross-language properties for the production AYXG and CARv1 readers and writers."""
 
 import hashlib
 import json
@@ -13,11 +13,11 @@ import ipld_car
 from multiformats import CID, multihash, varint
 
 from ayxg import BoolSort, Declaration, QFAbvContext, QFAbvStep, QFAbvUpdate, QFAbvValuation, eval_step
-from ayxg.cbor_codec import decode_document, dumps, loads
-from ayxg.codec import from_document
+from ayxg.cbor_codec import decode_document, dumps, encode_document, loads
 from ayxg.expr import TermSort, TypedExpr
 from ayxg.qfabv import decode_sort
 from programs import programs
+from writer_cases import check_writer_cases
 
 
 def model(site, width, value):
@@ -148,6 +148,30 @@ def verified_events(data):
     return events
 
 
+def write_with_lean(executable, *args):
+    run = subprocess.run([executable, *args], capture_output=True, text=True, timeout=30)
+    assert run.returncode == 0, (args, run.returncode, run.stdout, run.stderr)
+
+
+def check_typed_archive(data, physical):
+    """Python independently consumes each block emitted from hydrated Lean terms."""
+    roots, blocks = ipld_car.decode(data)
+    blocks = [(cid, bytes(raw)) for cid, raw in blocks]
+    assert list(roots) == [cid for cid, _ in blocks]
+    originals = [(cid, decode_document(raw)) for cid, raw in physical
+                 if isinstance(value := dag_cbor.decode(raw), list) and value[:1] == ["ayxg-cbor-v1"]]
+    decoded = {}
+    for (old_cid, original), (cid, raw) in zip(originals, blocks, strict=True):
+        assert block(raw)[0] == cid
+        doc = decode_document(raw)
+        assert doc["payload"] == original["payload"]
+        decls = doc["payload"]["declarations"]
+        assert normalized_roots(doc["expression_dag"], decls) == normalized_roots(original["expression_dag"], decls)
+        assert encode_document(doc) == raw
+        decoded[bytes(old_cid)] = loads(raw)
+    return decoded
+
+
 def roundtrip(executable, models, multi_root, reverse, repeat):
     contents = [block(dumps(doc)) for doc in models]
     index = block(dag_cbor.encode([cid for cid, _ in contents]))
@@ -194,6 +218,12 @@ def roundtrip(executable, models, multi_root, reverse, repeat):
             path.write_bytes(archive)
             paths.append(path)
         run = subprocess.run([executable, *paths], capture_output=True, text=True, timeout=15)
+        indexed = Path(directory) / "from-indexed.car"
+        typed = Path(directory) / "from-typed.car"
+        write_with_lean(executable, "--rewrite", paths[0], indexed, typed)
+        assert indexed.read_bytes() == data
+        assert verified_events(indexed.read_bytes()) == expected
+        from_terms = check_typed_archive(typed.read_bytes(), physical)
     assert run.returncode == 0, (run.returncode, run.stderr)
     reports = [json.loads(line) for line in run.stdout.splitlines()]
     assert len(reports) == len(paths)
@@ -221,15 +251,49 @@ def roundtrip(executable, models, multi_root, reverse, repeat):
         assert restored == original
         assert dumps(restored) == wire
         assert hashlib.sha256(wire).digest() == cid.raw_digest
-        # Rebind payload references to the roots serialized from Lean's *typed*
-        # expressions, so concrete execution also checks the Lean reader.
-        native_document = decode_document(wire)
-        native_document["expression_dag"] = event[4]
-        recovered.append((restored, from_document(native_document)))
+        recovered.append((restored, from_terms[bytes(cid)]))
     return recovered
 
 
 def main(executable):
+    with tempfile.TemporaryDirectory() as directory:
+        destination = Path(directory) / "existing.car"
+        sentinel = generated_car([], [])
+        destination.write_bytes(sentinel)
+        write_with_lean(executable, "--reject-writes", destination)
+        assert destination.read_bytes() == sentinel
+        closed = Path(directory) / "existing.car.closed"
+        cid, payload = block(dag_cbor.encode("valid"))
+        assert closed.read_bytes() == generated_car([cid], [(cid, payload)])
+        assert set(Path(directory).iterdir()) == {destination, closed}
+
+    @settings(max_examples=24, derandomize=True, deadline=None)
+    @given(st.sampled_from([1, 8, 64, 65, 128, 257]), st.integers(0, 2**257 - 1))
+    @example(257, 2**256 + 42)
+    @example(2**65, 42)
+    def lean_origin(width, value):
+        # Only two numbers go into Lean. Build the expected indexed graph and
+        # archive independently in Python, including repeated roots and operands.
+        sort = {"kind": "bv", "width": width}
+        expected_document = {
+            "schema": "ayxg-artifact-dag-v1",
+            "expression_dag": {"encoding": "typed-expr-roots-dag-v1", "nodes": [
+                {"op": "bv_lit", "sort": sort, "args": [],
+                 "value": value if value.bit_length() <= width else value % (1 << width)},
+                {"op": "bv_add", "sort": sort, "args": [0, 0]},
+            ], "roots": [0, 1, 0]},
+            "payload": {"declarations": [], "terms": [{"$expr": i} for i in range(3)]},
+        }
+        cid, raw = block(encode_document(expected_document))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "lean-authored.car"
+            write_with_lean(executable, "--fresh", path, str(width), str(value))
+            actual = path.read_bytes()
+        assert actual == bytes(ipld_car.encode([cid], [(cid, raw)]))
+        assert verified_events(actual) == [["root", bytes(cid).hex()], block_event(cid, raw)]
+        terms = loads(raw)["terms"]
+        assert terms[0] is terms[2] and terms[1].args[0] is terms[1].args[1]
+
     @settings(max_examples=40, derandomize=True, deadline=None)
     @given(st.lists(st.sampled_from([1, 8, 64, 65, 128, 257]), min_size=1, max_size=4),
            st.integers(0, 2**40), st.booleans(), st.booleans(), st.booleans())
@@ -257,7 +321,10 @@ def main(executable):
 
     property_test()
     program_roundtrip()
-    print("CAR and AYXG round trips passed on 32 generated programs, 40 generated archives and one regression.")
+    lean_origin()
+    check_writer_cases(executable)
+    print("Bidirectional CAR and AYXG parity passed for model archives, Lean-authored terms, "
+          "canonical IPLD values and scoped expressions.")
 
 
 if __name__ == "__main__":
