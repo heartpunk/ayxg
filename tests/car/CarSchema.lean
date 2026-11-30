@@ -44,6 +44,12 @@ structure Closed where
   guard : Expr [] .bool
   deriving Schema
 
+def fixedContext : Ctx := [⟨"fixed", .bool⟩]
+
+structure Fixed where
+  guard : Option (Expr fixedContext .bool)
+  deriving Schema
+
 def rewrite (source target : System.FilePath) : IO Unit := do
   let some field := contextField? (α := Record [])
     | throw (IO.userError "expected one model context")
@@ -53,5 +59,9 @@ def rewrite (source target : System.FilePath) : IO Unit := do
 def rewriteClosed (source target : System.FilePath) : IO Unit := do
   let record ← readFile (α := Closed) [] source
   writeFile [] target record
+
+def rewriteFixed (source target : System.FilePath) : IO Unit := do
+  let record ← readFile (α := Fixed) fixedContext source
+  writeFile fixedContext target record
 
 end CarSchema

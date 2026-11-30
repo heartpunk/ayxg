@@ -37,6 +37,10 @@ def describeModelAt (declarations : String) : IO Py := do
 def describeClosed (_ : Unit) : IO Py :=
   expose (describe (α := CarSchema.Closed))
 
+@[python "describe_fixed"]
+def describeFixed (_ : Unit) : IO Py :=
+  expose (describe (α := CarSchema.Fixed))
+
 @[python "rewrite_model"]
 def rewriteModel (source target : String) : IO Unit :=
   CarSchema.rewrite source target
@@ -44,6 +48,10 @@ def rewriteModel (source target : String) : IO Unit :=
 @[python "rewrite_closed"]
 def rewriteClosed (source target : String) : IO Unit :=
   CarSchema.rewriteClosed source target
+
+@[python "rewrite_fixed"]
+def rewriteFixed (source target : String) : IO Unit :=
+  CarSchema.rewriteFixed source target
 
 section Observation
 

@@ -339,6 +339,18 @@ private partial def readNode (nodes : Array Json) (Γ : Ctx) (i : Nat) :
   for ⟨Δ, term⟩ in (← get).getD i [] do
     if h : Δ = Γ then return h ▸ term
   let node ← element nodes i "node"
+  if (← (← JsonCodec.field node "op").getStr?) == "let_par" then
+    let bindings ← (← JsonCodec.field node "bindings").getArr?
+    for binding in bindings do
+      -- Parsing requires every known field. Check the object sizes as well so
+      -- the typed reader cannot silently discard native binding metadata.
+      let declaration ← JsonCodec.parseDecl binding
+      let sort ← JsonCodec.field binding "sort"
+      let fields ← binding.getObj?
+      let sortFields ← sort.getObj?
+      let expectedSortFields ← (JsonCodec.sortJson declaration.sort).getObj?
+      unless fields.toList.length == 2 && sortFields.toList.length == expectedSortFields.toList.length do
+        throw "invalid fields in let binding declaration or sort"
   let recTerm (Δ : Ctx) (j : Json) :
       StateT Nat (StateT JsonCodec.DagCache (Except String)) (TypedExpr Δ) := do
     modify (· + 1)

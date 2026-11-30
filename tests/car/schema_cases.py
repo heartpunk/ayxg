@@ -227,6 +227,21 @@ def main(library):
 
             focused_observation()
 
+        def check_expression_alias(record, field, alias, canonical):
+            expected = replace(record, **{field: canonical})
+            normalized = model_schema.dumps(expected)
+            model_schema.dump(replace(record, **{field: alias}), source)
+            assert source.read_bytes() == normalized
+            assert model_schema.load(source, binding.root) == expected
+            assert bridge.observe_model(str(source)) == expected_observation(layout, expected)
+
+            raw = cbor_codec.loads(normalized) | {field: alias}
+            source.write_bytes(cbor_codec.dumps(raw))
+            assert model_schema.load(source, binding.root) == expected
+            assert bridge.observe_model(str(source)) == expected_observation(layout, expected)
+            bridge.rewrite_model(str(source), str(target))
+            assert target.read_bytes() == normalized
+
         @settings(max_examples=50)
         @given(record=cases.values, data=st.data())
         def named_and_positional_references(record, data):
@@ -243,19 +258,39 @@ def main(library):
             # body, the same node denotes the inner slot at position zero.
             scoped_named = TypedExpr.let_par((declaration,), (named,), named)
             scoped_positional = TypedExpr.let_par((declaration,), (positional,), TypedExpr.at(0, bool_sort))
-            for alias, canonical in ((named, positional), (scoped_named, scoped_positional)):
-                model_schema.dump(replace(record, guard=alias), source)
-                expected = replace(record, guard=canonical)
-                assert source.read_bytes() == model_schema.dumps(expected)
-                assert model_schema.load(source, binding.root) == expected
-                assert bridge.observe_model(str(source)) == expected_observation(layout, expected)
-                # A raw producer can supply names to either typed reader.
-                raw = cbor_codec.loads(source.read_bytes()) | {"guard": alias}
-                source.write_bytes(cbor_codec.dumps(raw))
-                assert model_schema.load(source, binding.root) == expected
-                assert bridge.observe_model(str(source)) == expected_observation(layout, expected)
+            check_expression_alias(record, "guard", named, positional)
+            check_expression_alias(record, "guard", scoped_named, scoped_positional)
+
+            document = cbor_codec.decode_document(source.read_bytes())
+            let_node = next(node for node in document["expression_dag"]["nodes"] if node["op"] == "let_par")
+            binding_decl = let_node["bindings"][0]
+            for bad_decl in (binding_decl | {"unexpected": 0},
+                             binding_decl | {"sort": binding_decl["sort"] | {"unexpected": 0}}):
+                let_node["bindings"][0] = bad_decl
+                invalid = cbor_codec.encode_document(document)
+                source.write_bytes(invalid)
+                with checks.assertRaises(ValueError):
+                    model_schema.loads(invalid, binding.root)
+                with checks.assertRaises(LeanError):
+                    bridge.rewrite_model(str(source), str(target))
 
         named_and_positional_references()
+
+        @settings(max_examples=50)
+        @given(record=cases.values, exponent=st.integers(2, 11), significand=st.integers(2, 53),
+               data=st.data())
+        def floating_point_construction(record, exponent, significand, data):
+            sort = TermSort.fp(exponent, significand)
+            widths = (1, exponent, significand - 1)
+            sign, exp, fraction = (
+                data.draw(term(TermSort.bv(width), (), depth=1)) for width in widths
+            )
+            tail = TypedExpr("concat", TermSort.bv(exponent + significand - 1), (exp, fraction))
+            bits = TypedExpr("concat", TermSort.bv(exponent + significand), (sign, tail))
+            check_expression_alias(record, "witness", TypedExpr("fp_construct", sort, (sign, exp, fraction)),
+                                   TypedExpr("bv_to_fp", sort, (bits,)))
+
+        floating_point_construction()
 
         closed_layout = bridge.describe_closed(None)
         closed_binding = model_schema.bind_lean(closed_layout)
@@ -302,6 +337,18 @@ def main(library):
         assert cbor_codec.decode_document(detached) == document
         assert model_schema.load(source, closed_binding.root) == value
         bridge.rewrite_closed(str(source), str(target))
+        assert target.read_bytes() == canonical
+
+        fixed = model_schema.bind_lean(bridge.describe_fixed(None))
+        absent = fixed.root(guard=None)
+        canonical = model_schema.dumps(absent)
+        document = cbor_codec.decode_document(canonical)
+        dag = document["expression_dag"]
+        dag["nodes"].append({"op": "var", "sort": {"kind": "bool"}, "args": [], "index": 0})
+        dag["roots"].append(0)
+        source.write_bytes(cbor_codec.encode_document(document))
+        assert model_schema.load(source, fixed.root) == absent
+        bridge.rewrite_fixed(str(source), str(target))
         assert target.read_bytes() == canonical
 
     print(f"{total} Hypothesis round trips through Python and Lean ({len(cases.focused)} schema coverage paths).")

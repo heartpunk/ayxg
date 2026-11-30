@@ -474,8 +474,15 @@ class _ArtifactScope:
                 pending.extend((arg, child, None) for arg, child in zip(node.args, children, strict=True))
             else:
                 args = tuple(self.nodes[id(arg), child] for arg, child in zip(node.args, children, strict=True))
-                self.nodes[key] = (node if all(a is b for a, b in zip(args, node.args, strict=True))
-                                   else replace_dataclass(node, args=args))
+                if node.op == "fp_construct":
+                    sign, exponent, fraction = args
+                    # Match Lean's concatenation of the three interchange fields.
+                    magnitude_bits = TypedExpr.concat_all((exponent, fraction))
+                    bits = TypedExpr.concat_all((sign, magnitude_bits))
+                    self.nodes[key] = TypedExpr("bv_to_fp", node.sort, (bits,))
+                else:
+                    self.nodes[key] = (node if all(a is b for a, b in zip(args, node.args, strict=True))
+                                       else replace_dataclass(node, args=args))
         return self.nodes[id(root), self.root]
 
     def normalized_root(self, root: TypedExpr) -> TypedExpr:
@@ -567,10 +574,26 @@ def _convert(value: Any, annotation: Any, decode: bool, path: str, scope: _Artif
     return _convert_record(value, annotation, decode, path, scope)
 
 
+@cache
+def _declared_expression_contexts(annotation: Any) -> frozenset[tuple[Declaration, ...] | None]:
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        _, *metadata = get_args(annotation)
+        return frozenset(item.context for item in metadata if isinstance(item, _ExpressionLayout))
+    if origin in (Union, UnionType, list, tuple, dict):
+        children = get_args(annotation)
+    elif getattr(annotation, "_ayxg_lean_bound", False):
+        children = (child for _, _, child in _record(annotation))
+    else:
+        return frozenset()
+    return frozenset(context for child in children for context in _declared_expression_contexts(child))
+
+
 def _artifact_scope(model_type: type, value: Any, decode: bool) -> _ArtifactScope:
     context_field = getattr(model_type, "_ayxg_context_field", None)
     if context_field is None:
-        return _ArtifactScope()
+        contexts = _declared_expression_contexts(model_type)
+        return _ArtifactScope(next(iter(contexts)) if len(contexts) == 1 else None)
     if decode:
         wire, _, annotation = next(entry for entry in _record(model_type) if entry[1].name == context_field)
         if type(value) is not dict or wire not in value:
