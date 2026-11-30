@@ -180,6 +180,10 @@ def roundtrip(executable, models, multi_root, reverse, repeat):
     # Correct hashes on malformed DAG-CBOR exercise a callback-raised error.
     invalid_value = block(b"\xf7")
     bad_callback = generated_car([invalid_value[0]], [invalid_value])
+    # Both readers require binary64 DAG-CBOR floats, even for exactly
+    # representable values like the binary32 encoding of 1.0.
+    short_float = block(bytes.fromhex("fa3f800000"))
+    bad_float = generated_car([short_float[0]], [short_float])
     # A valid transport and native IPLD value can still be an invalid AYXG DAG.
     cross_reference = dag_cbor.decode(contents[0][1])
     cross_reference[6].append(len(cross_reference[5]))  # Even an empty graph rejects this root.
@@ -187,7 +191,8 @@ def roundtrip(executable, models, multi_root, reverse, repeat):
     bad_semantics = generated_car([invalid_model[0]], [invalid_model])
     corrupt = {
         "wrong hash": wrong_hash, "truncated block": data[:-1], "bad header": b"\x00",
-        "trailing varint": data + b"\x80", "bad IPLD": bad_callback, "bad AYXG root": bad_semantics,
+        "trailing varint": data + b"\x80", "bad IPLD": bad_callback,
+        "short float": bad_float, "bad AYXG root": bad_semantics,
     }
     for name, bad in corrupt.items():
         try:

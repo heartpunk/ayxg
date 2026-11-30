@@ -1,6 +1,6 @@
 use crate::{ayxg_lean_error, ayxg_lean_ok, lean_bytes, lean_string, Obj};
 use ipld_core::ipld::Ipld;
-use std::{panic::catch_unwind, slice};
+use std::{io, panic::catch_unwind, slice};
 
 extern "C" {
     fn ayxg_ipld_null(dummy: u8) -> Obj;
@@ -51,15 +51,39 @@ unsafe fn to_lean(node: Ipld) -> Obj {
     }
 }
 
+struct MatchInput<'a>(&'a [u8]);
+
+impl io::Write for MatchInput<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let remaining = self.0.strip_prefix(bytes);
+        self.0 = remaining.ok_or(io::ErrorKind::InvalidData)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn decode_canonical(input: &[u8]) -> Result<Ipld, String> {
+    let node = serde_ipld_dagcbor::from_slice(input).map_err(|err| err.to_string())?;
+    // The decoder accepts some noncanonical spellings, including short floats.
+    // Compare the canonical encoding to the input as it is written.
+    let mut matched = MatchInput(input);
+    if serde_ipld_dagcbor::to_writer(&mut matched, &node).is_err() || !matched.0.is_empty() {
+        return Err("noncanonical DAG-CBOR".to_string());
+    }
+    Ok(node)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ayxg_rs_decode_dag_cbor(data: *const u8, len: usize) -> Obj {
     let result = catch_unwind(|| {
-        serde_ipld_dagcbor::from_slice::<Ipld>(slice::from_raw_parts(data, len))
-            .map(|node| ayxg_lean_ok(to_lean(node)))
+        decode_canonical(slice::from_raw_parts(data, len)).map(|node| ayxg_lean_ok(to_lean(node)))
     });
     let message = match result {
         Ok(Ok(obj)) => return obj,
-        Ok(Err(e)) => e.to_string(),
+        Ok(Err(message)) => message,
         Err(_) => "DAG-CBOR decoder panicked".to_string(),
     };
     ayxg_lean_error(lean_string(&message))
