@@ -60,6 +60,7 @@ jobs:
             lake build carDifferential
             PYTHONPATH=python "$RUNNER_TEMP/ayxg-car-oracle/bin/python" tests/car/differential.py .lake/build/bin/carDifferential
             PYTHONPATH=python python tests/tools/bvsrem_cross_language_pbt.py
+            lake env lean tests/lean/CborArtifactRegression.lean
             lake env lean tests/lean/FPAxiomRegression.lean
             lake env lean tests/lean/BvSDivRegression.lean
             lake env lean tests/lean/BvSRemRegression.lean
