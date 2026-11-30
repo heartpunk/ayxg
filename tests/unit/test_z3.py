@@ -11,6 +11,7 @@ if location := os.environ.get("AYXG_LIBSTDCXX_RLOCATION"):
         raise RuntimeError("declared Z3 C++ runtime is missing")
     _LIBSTDCXX = ctypes.CDLL(library, mode=ctypes.RTLD_GLOBAL)
 import z3
+from ayxg import codec
 from ayxg.expr import ArtifactError, UnsupportedTheoryError, BOOL, TermSort, TypedExpr
 from ayxg.z3 import (expr_from_z3, expr_to_z3, sort_from_z3, sort_to_z3,
                      declaration_variables, typed_conversion_cache)
@@ -60,6 +61,86 @@ class ConversionTests(unittest.TestCase):
                 rebuilt = expr_to_z3(typed,variables,ctx)
                 solver=z3.Solver(ctx=ctx); solver.add(term != rebuilt)
                 self.assertEqual(solver.check(),z3.unsat)
+
+    def test_rotate_lowering_and_wire_roundtrips(self):
+        ctx = z3.Context()
+        for width in (1, 8, 9, 16, 32, 33, 64, 65, 128):
+            x, count = z3.BitVecs("x count", width, ctx=ctx)
+            variables = {"x": x, "count": count}
+            max_bv_count = (1 << width) - 1
+            for rotate, name, indexed_kind, extended_kind in (
+                (z3.RotateLeft, "rotate_left", z3.Z3_OP_ROTATE_LEFT, z3.Z3_OP_EXT_ROTATE_LEFT),
+                (z3.RotateRight, "rotate_right", z3.Z3_OP_ROTATE_RIGHT, z3.Z3_OP_EXT_ROTATE_RIGHT),
+            ):
+                symbolic = rotate(x, count)
+                with self.subTest(width=width, name=name, count="symbolic"):
+                    self.assertEqual(symbolic.decl().kind(), extended_kind)
+                    self.assert_rotate_wire_equivalent(symbolic, variables)
+                counts = {0, 1, width - 1, width, width + 1, 2 * width + 3}
+                indexed_counts = {
+                    min(max_bv_count, (1 << 32) - 1), (1 << 31) - 1,
+                    1 << 31, (1 << 32) - 1,
+                }
+                for amount in sorted(counts | indexed_counts):
+                    with self.subTest(width=width, name=name, count=amount):
+                        equation, = z3.parse_smt2_string(
+                            f"(assert (= x ((_ {name} {amount}) x)))",
+                            decls={"x": x}, ctx=ctx,
+                        )
+                        indexed = equation.arg(1)
+                        self.assertEqual(indexed.decl().kind(), indexed_kind)
+                        typed = self.assert_rotate_wire_equivalent(indexed, variables)
+                        if amount <= max_bv_count:
+                            extended = rotate(x, z3.BitVecVal(amount, width, ctx=ctx))
+                            self.assertEqual(extended.decl().kind(), extended_kind)
+                            self.assertEqual(
+                                self.assert_rotate_wire_equivalent(extended, variables), typed,
+                            )
+                if max_bv_count >= 1 << 32:
+                    with self.subTest(width=width, name=name, count=max_bv_count):
+                        self.assert_rotate_wire_equivalent(
+                            rotate(x, z3.BitVecVal(max_bv_count, width, ctx=ctx)), variables,
+                        )
+
+    def assert_rotate_wire_equivalent(self, native, variables):
+        typed = expr_from_z3(native)
+        self.assertEqual(typed.sort, TermSort.bv(native.size()))
+        wire = codec.dumps({"rotate": typed})
+        restored = codec.loads(wire)["rotate"]
+        self.assertEqual(codec.dumps({"rotate": restored}), wire)
+        solver = z3.Solver(ctx=native.ctx)
+        solver.set(timeout=10000)
+        solver.add(native != expr_to_z3(restored, variables, native.ctx))
+        result = solver.check()
+        self.assertEqual(result, z3.unsat, str(solver.statistics()))
+        return typed
+
+    def test_rotate_lowering_shares_stages_and_repeated_roots(self):
+        for width, stages in ((64, 6), (65, 65)):
+            with self.subTest(width=width):
+                x, count = z3.BitVecs("x count", width)
+                native = z3.RotateRight(x, count)
+                with typed_conversion_cache():
+                    value = expr_from_z3(x)
+                    typed = expr_from_z3(native)
+                    self.assertIs(expr_from_z3(native), typed)
+                    self.assertIs(expr_from_z3(z3.RotateLeft(x, width)), value)
+                    fixed = expr_from_z3(z3.RotateRight(x, 1))
+                    self.assertEqual(len(codec.typed_expr_roots_dag((fixed,))["nodes"]), 4)
+                    prefix, low_bit = typed.args
+                    _, next_bit = prefix.args
+                    self.assertIs(low_bit.args[0], next_bit.args[0])
+                    cursor = low_bit
+                    for _ in range(stages):
+                        cursor = cursor.args[2]
+                    self.assertIs(cursor.args[0], value)
+                wire = codec.dumps({"first": typed, "second": typed})
+                self.assertEqual(
+                    len(json.loads(wire)["expression_dag"]["nodes"]),
+                    2 * width + 2 + stages * (width + 2),
+                )
+                restored = codec.loads(wire)
+                self.assertIs(restored["first"], restored["second"])
 
     def test_signed_division_imports_and_exports_as_signed(self):
         ctx = z3.Context()
@@ -139,7 +220,6 @@ class ConversionTests(unittest.TestCase):
 
     def test_signed_remainder_shared_vectors_match_python_z3_and_codec(self):
         from ayxg import BVSort, QFAbvContext, QFAbvExpr, QFAbvValuation, eval_expr
-        from ayxg import codec
 
         fixture = json.loads(
             (Path(__file__).resolve().parents[1] / "fixtures" / "bvsrem.json").read_text()
