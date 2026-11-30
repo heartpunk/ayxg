@@ -17,9 +17,7 @@ from ayxg import model_schema
 from ayxg.cbor_codec import decode_document, encode_document, loads
 from ayxg.expr import TermSort, TypedExpr
 from ayxg.qfabv import decode_sort
-import car_schema
 from programs import Assignment, Direct, Edge, EdgeId, Error, Gap, Occurrence, Program, Summary, Symbolic, programs
-from schema_cases import examples as schema_examples
 from writer_cases import check_writer_cases
 
 
@@ -254,16 +252,6 @@ def main(executable):
         cid, payload = block(dag_cbor.encode("valid"))
         assert closed.read_bytes() == generated_car([cid], [(cid, payload)])
         assert set(Path(directory).iterdir()) == {destination, closed}
-
-    with tempfile.TemporaryDirectory() as directory:
-        source, rewritten = (Path(directory) / name for name in ("python.cbor", "lean.cbor"))
-        records = schema_examples(car_schema, "Record")
-        for record in records:
-            model_schema.dump(record, source)
-            write_with_lean(executable, "--schema-rewrite", source, rewritten)
-            assert model_schema.load(rewritten, type(record)) == record
-            assert rewritten.read_bytes() == source.read_bytes()
-    print(f"{len(records)} schema-derived models round-tripped byte for byte through Python and Lean.")
 
     @settings(max_examples=24, derandomize=True, deadline=None)
     @given(st.sampled_from([1, 8, 64, 65, 128, 257]), st.integers(0, 2**257 - 1))

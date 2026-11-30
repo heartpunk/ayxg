@@ -6,7 +6,11 @@
     url = "github:lean-dojo/FloatLib/1e83f09ed8c41a953cf8f93d26c210778177b94a";
     flake = false;
   };
-  outputs = { self, nixpkgs, ifrl, floatlib-src, ... }:
+  inputs.lean-py-src = {
+    url = "github:BasisResearch/lean.py/5c972d1b0ceae56051b1e9960fe907e206a6a3bc";
+    flake = false;
+  };
+  outputs = { self, nixpkgs, ifrl, floatlib-src, lean-py-src, ... }:
     let
       systems = [ "aarch64-darwin" "x86_64-linux" ];
     in {
@@ -20,7 +24,13 @@
           car-cargo-config = import ./nix/car-cargo.nix { inherit pkgs; };
         });
       devShells = nixpkgs.lib.genAttrs systems (system:
-        let pkgs = import nixpkgs { inherit system; };
+        let
+          pkgs = import nixpkgs { inherit system; };
+          leanPy = import ./nix/lean-py.nix { inherit pkgs; src = lean-py-src; };
+          bridgePython = import ./nix/car-python.nix {
+            inherit pkgs;
+            extraRuntime = [ leanPy.runtime ];
+          };
         in let floatlib = pkgs.applyPatches {
           name = "floatlib-ayxg-scoped";
           src = floatlib-src;
@@ -55,6 +65,11 @@
           default = projectShell {};
           ci = projectShell {
             AYXG_CAR_ORACLE = self.packages.${system}.car-oracle;
+          };
+          python-bridge = projectShell {
+            packages = [ leanPy.buildBridge ];
+            AYXG_LEANPY_SOURCE = leanPy.ffiSource;
+            AYXG_LEANPY_PYTHON = bridgePython.runtime;
           };
         });
     };

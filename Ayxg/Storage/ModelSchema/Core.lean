@@ -12,12 +12,79 @@ open CborArtifact (Artifact)
 private abbrev EncodeM (Γ : Ctx) := StateT (Array (TypedExpr Γ)) (Except String)
 private abbrev DecodeM (Γ : Ctx) := ReaderT (Array (TypedExpr Γ)) (Except String)
 
+inductive ScalarLayout where
+  | null | bool | text | bytes | float | int | nat | sort | declaration
+
+private def ScalarLayout.wireName : ScalarLayout → String
+  | .null => "null"
+  | .bool => "bool"
+  | .text => "text"
+  | .bytes => "bytes"
+  | .float => "float"
+  | .int => "int"
+  | .nat => "nat"
+  | .sort => "sort"
+  | .declaration => "declaration"
+
+/-- The shape of a schema's native payload. Application proofs and values
+    are independent of this layout and its in-memory JSON rendering. -/
+inductive Layout where
+  | scalar (kind : ScalarLayout)
+  | bitVector (width : Nat)
+  | expr (sort : Option TermSort)
+  | option (item : Layout)
+  | list (item : Layout)
+  | pair (left right : Layout)
+  | record (name : String) (fields : Array (String × Layout))
+  | sum (name discriminator : String) (cases : Array (String × Array (String × Layout)))
+
+/-- A contextual record has one unambiguous native declaration-list field. -/
+def Layout.contextField? : Layout → Option String
+  | .record _ fields =>
+    let candidates := fields.filterMap fun (name, layout) =>
+      match layout with
+      | .list (.scalar .declaration) => some name
+      | _ => none
+    match candidates with
+    | #[name] => some name
+    | _ => none
+  | _ => none
+
+private def jsonLayout (kind : String) (fields : List (String × Lean.Json) := []) : Lean.Json :=
+  Lean.Json.mkObj (("kind", .str kind) :: fields)
+
+/-- Render metadata for a caller inspecting the layout in memory. Model files
+    continue to use the native, indexed DAG-CBOR artifact format. -/
+partial def Layout.toJson (layout : Layout) (includeContext : Bool := true) : Lean.Json :=
+  let namedFields := fun (fields : Array (String × Layout)) => Lean.Json.arr (fields.map fun (name, item) =>
+    Lean.Json.mkObj [("name", .str name), ("layout", item.toJson false)])
+  match layout with
+  | .scalar kind => jsonLayout kind.wireName
+  | .bitVector width => jsonLayout "bv" [("width", Lean.toJson width)]
+  | .expr sort => jsonLayout "expr" [("sort", (sort.map JsonCodec.sortJson).getD .null)]
+  | .option item => jsonLayout "option" [("item", item.toJson false)]
+  | .list item => jsonLayout "list" [("item", item.toJson false)]
+  | .pair left right => jsonLayout "pair" [("items", .arr #[left.toJson false, right.toJson false])]
+  | .record name fields =>
+    let context := match if includeContext then layout.contextField? else none with
+      | some field => [("context_field", Lean.Json.str field)]
+      | none => []
+    jsonLayout "record" ([("name", .str name), ("fields", namedFields fields)] ++ context)
+  | .sum name discriminator cases =>
+    let cases := cases.map fun (tag, fields) => Lean.Json.mkObj [("tag", .str tag), ("fields", namedFields fields)]
+    jsonLayout "sum" [("name", .str name), ("discriminator", .str discriminator), ("cases", .arr cases)]
+
 /-- A payload schema. Derive it for records with named fields and for
     nonrecursive tagged sums. An expression field uses the artifact's shared
     node table, with its context and sort checked at the codec boundary. -/
 class Schema (α : Type) where
   put {Γ : Ctx} : α → EncodeM Γ Value
   get {Γ : Ctx} : Value → DecodeM Γ α
+  layout : Layout
+
+def describe {α : Type} [Schema α] : Lean.Json := (Schema.layout (α := α)).toJson
+
+def contextField? {α : Type} [Schema α] : Option String := (Schema.layout (α := α)).contextField?
 
 private def fields : Value → Except String (Array (String × Value))
   | .map entries => .ok entries
@@ -49,10 +116,12 @@ private def getField [Schema α] (entries : Array (String × Value))
   let value ← field entries name
   (Schema.get value).run roots
 
+private def discriminator : String := "kind"
+
 private def getTag (value : Value) : DecodeM Γ (String × Array (String × Value)) := fun _ => do
   let entries ← fields value
-  let .text tag ← field entries "kind" | throw "expected a text sum tag"
-  let rest := entries.filter (·.1 != "kind")
+  let .text tag ← field entries discriminator | throw "expected a text sum tag"
+  let rest := entries.filter (·.1 != discriminator)
   unless rest.size + 1 == entries.size do throw "duplicate sum tag"
   return (tag, rest)
 
@@ -69,6 +138,7 @@ private def putRoot (value : TypedExpr Γ) : EncodeM Γ Value := do
   return rootRef roots.size
 
 instance {Δ : Ctx} {s : TermSort} : Schema (Expr Δ s) where
+  layout := .expr (some s)
   put {Γ} value := do
     if h : Δ = Γ then putRoot ⟨s, h ▸ value⟩
     else throw "expression context differs from artifact context"
@@ -79,6 +149,7 @@ instance {Δ : Ctx} {s : TermSort} : Schema (Expr Δ s) where
     else throw "expression context differs from artifact context"
 
 instance {Δ : Ctx} : Schema (TypedExpr Δ) where
+  layout := .expr none
   put {Γ} value := do
     if h : Δ = Γ then putRoot (h ▸ value)
     else throw "expression context differs from artifact context"
@@ -88,24 +159,28 @@ instance {Δ : Ctx} : Schema (TypedExpr Δ) where
     else throw "expression context differs from artifact context"
 
 instance : Schema Unit where
+  layout := .scalar .null
   put _ := pure .null
   get
     | .null => pure ()
     | _ => throw "expected null"
 
 instance : Schema Bool where
+  layout := .scalar .bool
   put value := pure (.bool value)
   get
     | .bool value => pure value
     | _ => throw "expected a Boolean"
 
 instance : Schema String where
+  layout := .scalar .text
   put value := pure (.text value)
   get
     | .text value => pure value
     | _ => throw "expected text"
 
 instance : Schema ByteArray where
+  layout := .scalar .bytes
   put value := pure (.bytes value)
   get
     | .bytes value => pure value
@@ -115,6 +190,7 @@ private def finiteFloat (bits : UInt64) : Bool :=
   (bits >>> 52) &&& 0x7ff != 0x7ff
 
 instance : Schema Float where
+  layout := .scalar .float
   put value :=
     if finiteFloat value.toBits then pure (.floatBits value.toBits)
     else throw "expected a finite floating-point value"
@@ -125,18 +201,21 @@ instance : Schema Float where
     | _ => throw "expected a floating-point value"
 
 instance : Schema Int where
+  layout := .scalar .int
   put value := pure (.int value)
   get
     | .int value => pure value
     | _ => throw "expected an integer"
 
 instance : Schema Nat where
+  layout := .scalar .nat
   put value := pure (.int (Int.ofNat value))
   get
     | .int (.ofNat value) => pure value
     | _ => throw "expected a natural number"
 
 instance {width : Nat} : Schema (BitVec width) where
+  layout := .bitVector width
   put value := Schema.put value.toNat
   get value := do
     let n : Nat ← Schema.get value
@@ -144,6 +223,7 @@ instance {width : Nat} : Schema (BitVec width) where
     else throw "bit-vector value exceeds its width"
 
 instance [Schema α] : Schema (Option α) where
+  layout := .option (Schema.layout (α := α))
   put
     | none => pure .null
     | some value => do
@@ -155,6 +235,7 @@ instance [Schema α] : Schema (Option α) where
     | value => some <$> Schema.get value
 
 instance [Schema α] {p : α → Prop} [DecidablePred p] : Schema (Subtype p) where
+  layout := Schema.layout (α := α)
   put value := Schema.put value.val
   get wire := do
     let value : α ← Schema.get wire
@@ -162,18 +243,21 @@ instance [Schema α] {p : α → Prop} [DecidablePred p] : Schema (Subtype p) wh
     else throw "decoded record does not satisfy its declared invariant"
 
 instance [Schema α] : Schema (Array α) where
+  layout := .list (Schema.layout (α := α))
   put values := return .array (← values.mapM Schema.put)
   get
     | .array values => values.mapM Schema.get
     | _ => throw "expected an array"
 
 instance [Schema α] : Schema (List α) where
+  layout := .list (Schema.layout (α := α))
   put values := Schema.put values.toArray
   get value := do
     let values : Array α ← Schema.get value
     return values.toList
 
 instance [Schema α] [Schema β] : Schema (α × β) where
+  layout := .pair (Schema.layout (α := α)) (Schema.layout (α := β))
   put value := return .array #[← Schema.put value.1, ← Schema.put value.2]
   get
     | .array #[left, right] => return (← Schema.get left, ← Schema.get right)
@@ -196,6 +280,7 @@ private def validSortWidths : TermSort → Bool
   | _ => true
 
 instance : Schema TermSort where
+  layout := .scalar .sort
   put sort :=
     if validSortWidths sort then pure (sortValue sort) else throw "sort widths must be positive"
   get value := fun _ => do
@@ -230,6 +315,21 @@ def readFile (Γ : Ctx) [Schema α] (path : System.FilePath) : IO α := do
 def writeFile (Γ : Ctx) [Schema α] (path : System.FilePath) (value : α) : IO Unit := do
   (← IO.ofExcept (toArtifact Γ value)).writeFile path
 
+private def projectionLayout [Schema α] (_ : ρ → α) : Layout := Schema.layout (α := α)
+
+private class ConstructorLayouts (count : Nat) (type : Type) where
+  layouts : Array Layout
+
+private instance : ConstructorLayouts 0 α where
+  layouts := #[]
+
+private instance [Schema α] [ConstructorLayouts count β] :
+    ConstructorLayouts (Nat.succ count) (α → β) where
+  layouts := #[Schema.layout (α := α)] ++ ConstructorLayouts.layouts (count := count) (type := β)
+
+private def constructorLayouts (count : Nat) [ConstructorLayouts count α] (_ : α) : Array Layout :=
+  ConstructorLayouts.layouts (count := count) (type := α)
+
 section Deriving
 
 open Lean Lean.Elab Lean.Elab.Command Lean.Elab.Deriving Lean.Meta Lean.Parser.Term
@@ -239,7 +339,7 @@ private def putNamed (names : Array Name) (values : Array Term)
   let mut pairs ← (names.zip values).mapM fun (name, value) =>
     `(($(quote name.getString!), Schema.put $value))
   if let some tag := tag then
-    pairs := pairs.push (← `(("kind", pure (Car.Value.text $(quote tag)))))
+    pairs := pairs.push (← `((discriminator, pure (Car.Value.text $(quote tag)))))
   `(putFields #[$pairs,*])
 
 private def getNamed (object : Term) (names : Array Name) (fieldVars : Array Ident)
@@ -254,19 +354,29 @@ private def getNamed (object : Term) (names : Array Name) (fieldVars : Array Ide
     $[let $fieldVars:ident ← $getters]*
     return $result)
 
-private def recordBodies (declName : Name) (input record : Ident) : TermElabM (Term × Term) := do
+private def recordBodies (declName : Name) (recordType : Term) (input record : Ident) :
+    TermElabM (Term × Term × Term) := do
   let names := getStructureFieldsFlattened (← getEnv) declName (includeSubobjectFields := false)
   let projections := names.map mkIdent
   let values ← projections.mapM fun projection => `(($record:ident).$projection:ident)
   let fieldVars ← names.mapM fun name => mkIdent <$> mkFreshUserName name
   let result ← `({ $[$projections:ident := $fieldVars:ident],* })
-  return (← putNamed names values, ← getNamed (← `($input:ident)) names fieldVars result)
+  let layout ← if declName == ``Ayxg.QfAbv.Decl then
+    `(Layout.scalar ScalarLayout.declaration)
+  else do
+    let descriptions ← (names.zip values).mapM fun (name, value) =>
+      `(($(quote name.getString!), projectionLayout (fun ($record:ident : $recordType) => $value)))
+    `(Layout.record $(quote declName.eraseMacroScopes.toString) #[$descriptions,*])
+  return (← putNamed names values, ← getNamed (← `($input:ident)) names fieldVars result, layout)
 
-private def sumBodies (indVal : InductiveVal) (input value : Ident) : TermElabM (Term × Term) := do
+private def sumBodies (indVal : InductiveVal) (arguments : Array Name) (input value : Ident) :
+    TermElabM (Term × Term × Term) := do
   let tag := mkIdent (← mkFreshUserName `tag)
   let fields := mkIdent (← mkFreshUserName `fields)
   let mut encoders : Array (TSyntax ``Parser.Term.matchAlt) := #[]
   let mut decoders : Array (TSyntax ``Parser.Term.matchAlt) := #[]
+  let mut layouts : Array Term := #[]
+  let parameters := arguments.map mkIdent
   for ctorName in indVal.ctors do
     let constructor ← getConstInfoCtor ctorName
     let constructorIdent := mkCIdent ctorName
@@ -279,8 +389,8 @@ private def sumBodies (indVal : InductiveVal) (input value : Ident) : TermElabM 
         let name := localDecl.userName
         if name.hasMacroScopes || !localDecl.binderInfo.isExplicit then
           throwError "Schema sum arguments must be explicit, named fields"
-        if name.getString! == "kind" then
-          throwError "Schema sum fields cannot use the discriminator name 'kind'"
+        if name.getString! == discriminator then
+          throwError "Schema sum fields cannot use the discriminator name '{discriminator}'"
         names := names.push name
       return names
     let fieldVars ← names.mapM fun name => mkIdent <$> mkFreshUserName name
@@ -293,12 +403,17 @@ private def sumBodies (indVal : InductiveVal) (input value : Ident) : TermElabM 
     let result ← `($constructorIdent:ident $fieldVars:ident*)
     let decodeBody ← getNamed (← `(Car.Value.map $fields:ident)) names fieldVars result
     decoders := decoders.push (← `(matchAltExpr| | $tagValue => $decodeBody))
+    let keys : Array Term := names.map (fun name => quote name.getString!)
+    let constructorValue ← `(@$constructorIdent:ident $parameters:ident*)
+    let cases ← `(#[$keys,*].zip (constructorLayouts $(quote names.size) $constructorValue))
+    layouts := layouts.push (← `(($(quote tagText), $cases)))
   let encodeBody ← `(match $value:ident with $encoders:matchAlt*)
   let decodeBody ← `(getTag $input:ident >>= fun ($tag:ident, $fields:ident) =>
     match $tag:ident with
     $decoders:matchAlt*
     | _ => throw "unknown sum tag")
-  return (encodeBody, decodeBody)
+  let layout ← `(Layout.sum $(quote indVal.name.eraseMacroScopes.toString) discriminator #[$layouts,*])
+  return (encodeBody, decodeBody, layout)
 
 private def deriveSchema (declarations : Array Name) : CommandElabM Bool := do
   if declarations.isEmpty then return false
@@ -310,14 +425,15 @@ private def deriveSchema (declarations : Array Name) : CommandElabM Bool := do
       let header ← mkHeader ``Schema 0 info
       let record := mkIdent (← mkFreshUserName `record)
       let input := mkIdent (← mkFreshUserName `input)
-      let (put, get) ←
-        if isStructure (← getEnv) name then recordBodies name input record
-        else sumBodies info input record
+      let (put, get, layout) ←
+        if isStructure (← getEnv) name then recordBodies name header.targetType input record
+        else sumBodies info header.argNames input record
       let binders := header.binders
       let target := header.targetType
       `(instance $binders:bracketedBinder* : Schema $target where
           put $record:ident := $put
-          get $input:ident := $get)
+          get $input:ident := $get
+          layout := $layout)
     elabCommand command
   return true
 

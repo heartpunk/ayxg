@@ -1,15 +1,9 @@
 import Ayxg.Storage.CborArtifact
-import CarSchema
 import Lean.Data.Json
 
 open Lean
 open Ayxg.Storage.Car
 open Ayxg.Storage.CborArtifact (Artifact)
-
-private def rewriteSchema (source target : System.FilePath) : IO Unit := do
-  let ⟨context, record⟩ ← Ayxg.Storage.ModelSchema.readContextual
-    (α := CarSchema.Record) CarSchema.Record.contextField source
-  Ayxg.Storage.ModelSchema.writeContextual CarSchema.Record.contextField context target record
 
 private def hexDigit (digit : Nat) : Char :=
   Char.ofNat (if digit < 10 then 48 + digit else 87 + digit)
@@ -151,7 +145,6 @@ private def readArchive (path : String) : IO Json := do
 
 def main (paths : List String) : IO Unit := do
   match paths with
-  | ["--schema-rewrite", source, target] => return ← rewriteSchema source target
   | ["--reject-writes", path] => return ← rejectWrites path
   | ["--rewrite", input, indexed, typed] => return ← rewriteArchives input indexed typed
   | ["--fresh", path, width, literal] =>

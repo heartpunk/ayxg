@@ -18,5 +18,3 @@ ci-mutation-cache/
 .ifrl-ci/
 __pycache__/
 .pytest_cache/
-/tests/car/CarSchema.lean
-/tests/car/car_schema.py

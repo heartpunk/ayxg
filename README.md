@@ -2,21 +2,30 @@
 
 A symbolic transition system library with Python and Lean implementations and tested execution correspondence.
 
-Declare a model once and generate its Python and Lean types for the same
-[DAG-CBOR format](notes/cbor-v1.md). The schema gives the named fields,
-variant tags, container types, and expression sorts. See the shared
-[example schema](tests/car/schema.json).
+Declare the model as ordinary Lean structures and inductives with
+`deriving Schema`. The derivation provides the codec and its named layout for
+the same [DAG-CBOR format](notes/cbor-v1.md). See the [native Lean model](tests/car/CarSchema.lean).
 
-```sh
-PYTHONPATH=python python -m ayxg.schema_codegen model.json \
-  --python model.py --lean Model.lean
+Lean's `ModelSchema.readFile` returns the declared type under a supplied
+context. For a model that stores its declarations, `readContextual` returns
+the context and its typed record. The codec manages expression roots and sharing.
+
+Python can use [the lean.py bridge](tests/car/SchemaBridge.lean) to bind the
+model in memory from that layout.
+
+```python
+from ayxg import model_schema
+from lean_py import LeanLibrary
+
+bridge = LeanLibrary(library_path, "SchemaBridge")
+schema = model_schema.bind_lean(bridge.describe_model(None))
+record = model_schema.load(path, schema.root)
+model_schema.dump(record, output_path)
 ```
 
-Python's `ayxg.model_schema.load(path, Record)` returns the generated record.
-Use `dump(record, path)` to write it. Lean's `ModelSchema.readFile` returns the
-generated type under a supplied declaration context. For a model that stores
-its declarations, `readContextual` returns both the context and its typed
-record. The generated codecs manage expression roots and preserve sharing.
+The optional `python-bridge` Nix shell builds the example shared library with
+`ayxg-build-schema-bridge` and supplies the pinned Python interpreter in
+`AYXG_LEANPY_PYTHON`. The library is under `.lake/schema-bridge/.lake/build/lib`.
 
 `Ayxg.Storage.Car` handles ordered CARv1 writing and verified archive
 streaming through Rust's `rs-car`. The JSON artifact interface is available

@@ -1,4 +1,4 @@
-{ pkgs }:
+{ pkgs, extraRuntime ? [] }:
 let
   python = pkgs.python312;
   ps = python.pkgs;
@@ -47,6 +47,6 @@ let
   oracle = package "ipld_car" "0.0.1"
     "sha256-E8vBkqTiG5BtD5yLEFBsqTMurWCRrRro/k1vJBWGRHc=" [ codec formats ];
 in {
-  runtime = python.withPackages (_: [ codec ]);
+  runtime = python.withPackages (_: [ codec ] ++ extraRuntime);
   tests = python.withPackages (p: [ oracle p.hypothesis ]);
 }

@@ -6,16 +6,25 @@ Record variants use a shared field with a distinct one-value ``Literal`` in
 each arm. ``TermSort`` uses its compact artifact map, and
 ``Annotated[TypedExpr, sort]`` checks an expression's sort.
 The key ``$expr`` is reserved by the underlying artifact format.
+
+Use ``bind_lean`` on the description exported by a Lean declaration to build
+its Python types in memory. Lean remains responsible for proof-only invariants.
 """
 from __future__ import annotations
 
-from dataclasses import Field, fields, is_dataclass
-from functools import cache
+import json
+import keyword
+import re
+from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
+from dataclasses import Field, dataclass, field, fields, is_dataclass, make_dataclass
+from functools import cache, reduce
 from itertools import repeat
+from operator import or_
 from os import PathLike, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from types import UnionType
+from types import MappingProxyType, UnionType
 from typing import (
     Annotated,
     Any,
@@ -27,12 +36,191 @@ from typing import (
     get_origin,
     get_type_hints,
 )
+from unicodedata import normalize
 
 from . import cbor_codec
-from .expr import TermSort, TypedExpr
+from .expr import Declaration, TermSort, TypedExpr, free_references
 
 T = TypeVar("T")
 _SCALARS = (bool, int, float, str, bytes, type(None))
+
+
+@dataclass(frozen=True)
+class _Unsigned:
+    width: int | None = None
+
+
+@dataclass(frozen=True)
+class LeanSchema:
+    """In-memory model types from one Lean description."""
+
+    root: Any
+    types: Mapping[str, Any]
+    _short_names: Mapping[str, Any] = field(repr=False)
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self._short_names[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
+_LEAN_LEAVES = {
+    "nat": Annotated[int, _Unsigned()], "int": int, "bool": bool, "text": str,
+    "bytes": bytes, "float": float, "null": type(None), "sort": TermSort,
+    "declaration": Declaration,
+}
+
+
+def _python_name(name: str) -> str:
+    name = re.sub(r"\W", "_", normalize("NFKC", name))
+    if not name.isidentifier() or name.startswith("_"):
+        name = "field_" + name
+    if not name.isidentifier():
+        name = "field"
+    return name + "_" if keyword.iskeyword(name) else name
+
+
+def _description_object(value: object, required: AbstractSet[str], optional: AbstractSet[str] = frozenset()) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping) or not required <= value.keys() <= required | optional:
+        raise ValueError(f"Lean description requires fields {sorted(required)!r}")
+    return value
+
+
+def _description_name(value: object) -> str:
+    if type(value) is not str or not value:
+        raise ValueError("Lean description name must be nonempty text")
+    return value
+
+
+def _json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate key in Lean description")
+    return result
+
+
+def bind_lean(description: str | Mapping[str, Any]) -> LeanSchema:
+    """Bind a JSON string or mapping returned by a Lean schema export.
+
+    The root type is available as ``schema.root``. Qualified names index
+    ``schema.types`` and unique short names are also schema attributes.
+    """
+    if isinstance(description, str):
+        description = json.loads(description, object_pairs_hook=_json_object)
+    types: dict[str, Any] = {}
+    short_names: dict[str, list[Any]] = {}
+    layouts: dict[str, Mapping[str, Any]] = {}
+
+    def register(name: str, short: str, annotation: Any) -> Any:
+        if name in types:
+            raise ValueError(f"duplicate Lean type or constructor name {name!r}")
+        types[name] = annotation
+        short_names.setdefault(short, []).append(annotation)
+        return annotation
+
+    def record(short: str, raw_fields: object, context: str | None = None,
+               tag: tuple[str, str] | None = None) -> type:
+        if type(raw_fields) is not list:
+            raise ValueError("Lean record fields must be an array")
+        declared = []
+        wire_names = set()
+        python_names = set()
+        context_attribute = None
+        for entry in raw_fields:
+            entry = _description_object(entry, {"name", "layout"})
+            wire = _description_name(entry["name"])
+            if wire in wire_names or wire == "$expr" or (tag is not None and wire == tag[0]):
+                raise ValueError(f"duplicate or reserved Lean field {wire!r}")
+            wire_names.add(wire)
+            base = attr = _python_name(wire)
+            suffix = 2
+            while attr in python_names:
+                attr = f"{base}_{suffix}"
+                suffix += 1
+            python_names.add(attr)
+            annotation = derive(entry["layout"])
+            declared.append((attr, annotation, field(metadata={"alias": wire})))
+            if wire == context:
+                if annotation != tuple[Declaration, ...]:
+                    raise ValueError("Lean context field must contain a declaration list")
+                context_attribute = attr
+        if tag is not None:
+            wire, value = tag
+            attr = _python_name(wire)
+            while attr in python_names:
+                attr += "_"
+            declared.append((attr, Literal[value], field(default=value, init=False, metadata={"alias": wire})))
+        namespace = {"__module__": __name__}
+        if context is not None:
+            if context_attribute is None:
+                raise ValueError(f"Lean context field {context!r} is absent")
+            namespace["_ayxg_context_field"] = context_attribute
+        return make_dataclass(short, declared, namespace=namespace, frozen=True)
+
+    def derive(raw: object) -> Any:
+        if not isinstance(raw, Mapping) or type(kind := raw.get("kind")) is not str:
+            raise ValueError("invalid Lean type description")
+        if kind in _LEAN_LEAVES:
+            _description_object(raw, {"kind"})
+            return _LEAN_LEAVES[kind]
+        if kind == "bv":
+            width = _description_object(raw, {"kind", "width"})["width"]
+            if type(width) is not int or width < 0:
+                raise ValueError("Lean bit-vector width must be a natural number")
+            return Annotated[int, _Unsigned(width)]
+        if kind == "expr":
+            sort = _description_object(raw, {"kind", "sort"})["sort"]
+            return TypedExpr if sort is None else Annotated[TypedExpr, TermSort.from_data(sort)]
+        if kind in ("option", "list"):
+            item = derive(_description_object(raw, {"kind", "item"})["item"])
+            if kind == "list":
+                return tuple[item, ...]
+            if item is type(None) or type(None) in get_args(item):
+                raise ValueError("Lean options must have a distinguishable non-null item")
+            return item | None
+        if kind == "pair":
+            items = _description_object(raw, {"kind", "items"})["items"]
+            if type(items) is not list or len(items) != 2:
+                raise ValueError("Lean pair description needs two items")
+            return tuple[derive(items[0]), derive(items[1])]
+        if kind == "record":
+            _description_object(raw, {"kind", "name", "fields"}, {"context_field"})
+        elif kind == "sum":
+            _description_object(raw, {"kind", "name", "discriminator", "cases"})
+        else:
+            raise ValueError(f"unsupported Lean type description {kind!r}")
+        name = _description_name(raw["name"])
+        if name in layouts:
+            if name not in types or layouts[name] != raw:
+                raise ValueError(f"recursive or conflicting Lean layout for {name!r}")
+            return types[name]
+        layouts[name] = raw
+        short = _python_name(name.rsplit(".", 1)[-1])
+        if kind == "record":
+            context = _description_name(raw["context_field"]) if "context_field" in raw else None
+            if context is not None and raw is not description:
+                raise ValueError("Lean context field belongs on the root record")
+            return register(name, short, record(short, raw["fields"], context))
+        discriminator = _description_name(raw["discriminator"])
+        cases = raw["cases"]
+        if discriminator == "$expr" or type(cases) is not list or not cases:
+            raise ValueError("invalid Lean sum discriminator or cases")
+        variants = []
+        for entry in cases:
+            entry = _description_object(entry, {"tag", "fields"})
+            tag = _description_name(entry["tag"])
+            case_short = short + "".join(word[:1].upper() + word[1:] for word in _python_name(tag).split("_"))
+            variants.append(register(f"{name}.{tag}", case_short,
+                                     record(case_short, entry["fields"], tag=(discriminator, tag))))
+        return register(name, short, reduce(or_, variants))
+
+    if not isinstance(description, Mapping) or description.get("kind") not in ("record", "sum"):
+        raise ValueError("Lean model description must name a record or sum")
+    root = derive(description)
+    _validate_model(root)
+    names = {key: values[0] for key, values in short_names.items() if len(values) == 1}
+    return LeanSchema(root, MappingProxyType(types), MappingProxyType(names))
 
 
 @cache
@@ -58,7 +246,7 @@ def _shape(annotation: Any, *, wire: bool) -> tuple[type, ...]:
     if annotation is TermSort:
         return (dict if wire else TermSort,)
     if origin is Annotated:
-        return (TypedExpr,)
+        return (get_args(annotation)[0],)
     if origin is Literal:
         return tuple(dict.fromkeys(type(value) for value in get_args(annotation)))
     if origin is tuple:
@@ -111,6 +299,8 @@ def _validate(annotation: Any, seen: set[int]) -> None:
     if annotation in _SCALARS or annotation in (TermSort, TypedExpr):
         return
     if origin is Annotated:
+        if len(args) == 2 and args[0] is int and isinstance(args[1], _Unsigned):
+            return
         if len(args) != 2 or args[0] is not TypedExpr or not isinstance(args[1], TermSort):
             raise ValueError("only Annotated[TypedExpr, TermSort(...)] is supported")
         return
@@ -135,7 +325,8 @@ def _validate(annotation: Any, seen: set[int]) -> None:
 
 @cache
 def _validate_model(model_type: type) -> None:
-    _record(model_type)
+    if get_origin(model_type) not in (Union, UnionType):
+        _record(model_type)
     _validate(model_type, set())
 
 
@@ -202,6 +393,11 @@ def _convert(value: Any, annotation: Any, decode: bool, path: str) -> Any:
         if type(value) is not TermSort:
             raise ValueError(f"{path} must be a TermSort")
         return value.to_data()
+    if origin is Annotated and args[0] is int:
+        width = args[1].width
+        if type(value) is not int or value < 0 or (width is not None and value.bit_length() > width):
+            raise ValueError(f"{path} must be a natural number within its declared width")
+        return value
     if annotation is TypedExpr or origin is Annotated:
         if not isinstance(value, TypedExpr) or (args and value.sort != args[1]):
             raise ValueError(f"{path} must be a typed expression of the declared sort")
@@ -233,11 +429,36 @@ def _convert(value: Any, annotation: Any, decode: bool, path: str) -> Any:
     return _convert_record(value, annotation, decode, path)
 
 
+def _check_context(model: object, payload: object) -> None:
+    context_field = getattr(type(model), "_ayxg_context_field", None)
+    if context_field is None:
+        return
+    declarations = getattr(model, context_field)
+    names = {}
+    for decl in declarations:
+        names.setdefault(decl.name, decl.sort)
+    pending = [payload]
+    roots = []
+    while pending:
+        value = pending.pop()
+        if isinstance(value, TypedExpr):
+            roots.append(value)
+        elif isinstance(value, dict):
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    for ref, sort in free_references(roots).items():
+        declared = declarations[ref].sort if isinstance(ref, int) and ref < len(declarations) else names.get(ref)
+        if declared != sort:
+            raise ValueError(f"expression reference {ref!r} disagrees with the declared context")
+
+
 def dumps(model: object) -> bytes:
     """Encode a frozen dataclass instance using its declared schema."""
     model_type = type(model)
     _validate_model(model_type)
     payload = _convert(model, model_type, False, model_type.__name__)
+    _check_context(model, payload)
     return cbor_codec.dumps(payload)
 
 
@@ -245,10 +466,11 @@ def loads(data: bytes, model_type: type[T]) -> T:
     """Read a DAG-CBOR block as an instance of the declared frozen dataclass."""
     _validate_model(model_type)
     payload = cbor_codec.loads(data)
-    name = model_type.__name__
+    name = getattr(model_type, "__name__", str(model_type))
     model = _convert(payload, model_type, True, name)
     if not _same_field(payload, _convert(model, model_type, False, name)):
         raise ValueError(f"{name} constructor changed a serialized field")
+    _check_context(model, payload)
     return cast(T, model)
 
 
