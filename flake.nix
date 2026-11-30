@@ -6,10 +6,19 @@
     url = "github:lean-dojo/FloatLib/1e83f09ed8c41a953cf8f93d26c210778177b94a";
     flake = false;
   };
-  outputs = { nixpkgs, ifrl, floatlib-src, ... }:
+  outputs = { self, nixpkgs, ifrl, floatlib-src, ... }:
     let
       systems = [ "aarch64-darwin" "x86_64-linux" ];
     in {
+      packages = nixpkgs.lib.genAttrs systems (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          carPython = import ./nix/car-python.nix { inherit pkgs; };
+        in {
+          car-python = carPython.runtime;
+          car-oracle = carPython.tests;
+          car-cargo-config = import ./nix/car-cargo.nix { inherit pkgs; };
+        });
       devShells = nixpkgs.lib.genAttrs systems (system:
         let pkgs = import nixpkgs { inherit system; };
         in let floatlib = pkgs.applyPatches {
@@ -30,9 +39,10 @@
             ./nix/floatlib-axiom-footprint.patch
           ];
         };
-        in let projectShell = pkgs.mkShell {
+        in let projectShell = extraEnv: pkgs.mkShell ({
             inputsFrom = [ ifrl.devShells.${system}.default ];
-            packages = [ pkgs.cargo pkgs.rustc ];
+            AYXG_CAR_PYTHON = self.packages.${system}.car-python;
+            AYXG_CAR_CARGO_CONFIG = self.packages.${system}.car-cargo-config;
             IFRL_ANGR_ENVIRONMENT = "${ifrl.packages.${system}.angr-python}";
             AYXG_NIX_LIBSTDCXX_ROOT =
               pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.stdenv.cc.cc.lib}";
@@ -40,10 +50,12 @@
               export AYXG_FLOATLIB_SOURCE="${floatlib}"
               export AYXG_FLOATLIB_SOURCE_KEY="7553d244c7a4e02ffbbdc21eb66b70b9f37bb5e39e6f36a2dedb7834e1f830af"
             '';
-          };
+          } // extraEnv);
         in {
-          default = projectShell;
-          ci = projectShell;
+          default = projectShell {};
+          ci = projectShell {
+            AYXG_CAR_ORACLE = self.packages.${system}.car-oracle;
+          };
         });
     };
 }

@@ -27,18 +27,22 @@ lean_lib Ayxg where
   globs := #[`Ayxg.*]
 
 target carArchive pkg : System.FilePath := do
+  let some cargoConfig ← IO.getEnv "AYXG_CAR_CARGO_CONFIG"
+    | error "Run Lake through nix develop: AYXG_CAR_CARGO_CONFIG missing"
   let src := pkg.dir / "native" / "car"
   let inputs ← #["Cargo.toml", "Cargo.lock", "build.rs", "lean_car.c",
                  "src/lib.rs", "src/dag_cbor.rs"].mapM fun (name : String) =>
     inputTextFile (src / name)
+  let config ← inputTextFile (System.FilePath.mk cargoConfig)
   let targetDir := pkg.buildDir / "car-native"
   let out := targetDir / "release" / nameToStaticLib "ayxg_car"
   let includeDir ← getLeanIncludeDir
-  buildFileAfterDep out (Job.mixArray inputs) (fun _ => do
+  buildFileAfterDep out (Job.mixArray (inputs.push config)) (fun _ => do
     proc { cmd := "cargo",
-           args := #["build", "--locked", "--release", "--manifest-path", (src / "Cargo.toml").toString,
-                     "--target-dir", targetDir.toString],
-           env := #[("LEAN_INCLUDE_DIR", some includeDir.toString)] })
+           args := #["--config", cargoConfig, "build", "--offline", "--locked", "--release",
+                     "--manifest-path", (src / "Cargo.toml").toString, "--target-dir", targetDir.toString],
+           env := #[("CARGO_HOME", some (targetDir / "cargo-home").toString),
+                    ("LEAN_INCLUDE_DIR", some includeDir.toString)] })
     getLeanTrace
 
 extern_lib ayxgCarNative pkg := fetch <| pkg.target ``carArchive

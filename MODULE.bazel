@@ -15,17 +15,8 @@ python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.defaults(python_version = "3.12")
 python.toolchain(python_version = "3.12")
 
-pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
-pip.parse(
-    hub_name = "ayxg_cbor_pypi",
-    # multiformats and its registry package depend on each other.
-    experimental_requirement_cycles = {"multiformats_registry": ["multiformats", "multiformats-config"]},
-    download_only = True,
-    python_interpreter = "python3.12",
-    python_version = "3.12",
-    requirements_lock = "//:requirements_cbor.txt",
-)
-use_repo(pip, "ayxg_cbor_pypi")
+car_python_repository = use_repo_rule("//tools:car_python.bzl", "car_python_repository")
+car_python_repository(name = "ayxg_car_python")
 
 nix_python_runtime = use_repo_rule(
     "@rules_python//python/local_toolchains:repos.bzl", "local_runtime_repo"

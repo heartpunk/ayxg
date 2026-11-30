@@ -47,10 +47,6 @@ jobs:
           git config --global --add url.https://github.com/.insteadOf git@github.com:
       - name: Evaluate the pinned Nix flake
         run: nix flake check --no-write-lock-file
-      - name: Install the independent CAR test oracle
-        run: |
-          python3 -m venv "$RUNNER_TEMP/ayxg-car-oracle"
-          "$RUNNER_TEMP/ayxg-car-oracle/bin/python" -m pip install --require-hashes -r tests/car/requirements.txt
       - name: Run Python, Lean, and Bazel checks in the shared flake environment
         run: |
           nix develop .#ci --no-write-lock-file --command bash -euo pipefail -s <<'CHECKS'
@@ -58,7 +54,7 @@ jobs:
             lake exe cache get
             lake build Ayxg
             lake build carDifferential
-            PYTHONPATH=python "$RUNNER_TEMP/ayxg-car-oracle/bin/python" tests/car/differential.py .lake/build/bin/carDifferential
+            PYTHONPATH=python "$AYXG_CAR_ORACLE/bin/python" tests/car/differential.py .lake/build/bin/carDifferential
             PYTHONPATH=python python tests/tools/bvsrem_cross_language_pbt.py
             lake env lean tests/lean/CborArtifactRegression.lean
             lake env lean tests/lean/FPAxiomRegression.lean
