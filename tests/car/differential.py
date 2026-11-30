@@ -14,8 +14,10 @@ from multiformats import CID, multihash, varint
 
 from ayxg import BoolSort, Declaration, QFAbvContext, QFAbvStep, QFAbvUpdate, QFAbvValuation, eval_step
 from ayxg.cbor_codec import decode_document, dumps, loads
+from ayxg.codec import from_document
 from ayxg.expr import TermSort, TypedExpr
 from ayxg.qfabv import decode_sort
+from programs import programs
 
 
 def model(site, width, value):
@@ -54,7 +56,7 @@ def model(site, width, value):
     }
 
 
-def check_outcomes(doc, site, width, value):
+def transitions(doc):
     ctx = QFAbvContext(tuple(Declaration(d["name"], TermSort.from_data(d["sort"]))
                              for d in doc["declarations"]))
     steps = []
@@ -64,15 +66,27 @@ def check_outcomes(doc, site, width, value):
         rhs = tuple(ctx.expression(explicit.get(d.name, TypedExpr.var(d.name, d.sort)),
                                    decode_sort(d.sort)) for d in ctx.declarations)
         steps.append(QFAbvStep(ctx.expression(summary["guard"], BoolSort()), QFAbvUpdate(ctx, ctx, rhs)))
+    return ctx, steps
+
+
+def successors(doc, valuations):
+    ctx, steps = transitions(doc)
+    result = []
+    for values in valuations:
+        before = QFAbvValuation(ctx, values)
+        targets = [eval_step(step, before) for step in steps]
+        result.append([t.values if t is not None else None for t in targets])
+    return result
+
+
+def check_outcomes(doc, site, width, value):
     alternate = value ^ 1
     for raw, expected in [
         ((site, value, 173), [(site + 1, 2 * value % (1 << width), 173), None]),
         ((site, alternate, 173), [None, (site, alternate, 173)]),
         ((site + 1, value, 173), [None, None]),
     ]:
-        state = QFAbvValuation(ctx, raw)
-        successors = [eval_step(step, state) for step in steps]
-        assert [s.values if s is not None else None for s in successors] == expected
+        assert successors(doc, [raw]) == [expected]
     assert doc["unmodeled"] == [{"static_occurrence_id": site + 1, "reason": "unsupported"}]
 
 
@@ -134,15 +148,7 @@ def verified_events(data):
     return events
 
 
-def check(executable, widths, seed, multi_root, reverse, repeat):
-    models = []
-    parameters = []
-    for index, width in enumerate(widths):
-        # This generates values beyond the DAG-CBOR integer domain at wide widths.
-        value = ((1 << (width - 1)) | seed) % (1 << width)
-        params = 0x4000 + index * 16 + seed % 8, width, value
-        parameters.append(params)
-        models.append(model(*params))
+def roundtrip(executable, models, multi_root, reverse, repeat):
     contents = [block(dumps(doc)) for doc in models]
     index = block(dag_cbor.encode([cid for cid, _ in contents]))
     roots = [index[0], contents[-1][0]] if multi_root else [index[0]]
@@ -166,7 +172,7 @@ def check(executable, widths, seed, multi_root, reverse, repeat):
     bad_callback = generated_car([invalid_value[0]], [invalid_value])
     # A valid transport and native IPLD value can still be an invalid AYXG DAG.
     cross_reference = dag_cbor.decode(contents[0][1])
-    cross_reference[6][0] = len(cross_reference[5])  # First root is outside the node table.
+    cross_reference[6].append(len(cross_reference[5]))  # Even an empty graph rejects this root.
     invalid_model = block(dag_cbor.encode(cross_reference))
     bad_semantics = generated_car([invalid_model[0]], [invalid_model])
     corrupt = {
@@ -204,18 +210,23 @@ def check(executable, widths, seed, multi_root, reverse, repeat):
         assert isinstance(row.get("error"), str) and row["error"], (case, row)
 
     # Reassemble the logical CID graph solely from what Lean delivered.
-    by_cid = {event[1]: bytes.fromhex(event[2]) for event in delivered[len(roots):]}
-    links = dag_cbor.decode(by_cid[bytes(index[0]).hex()])
+    by_cid = {event[1]: event for event in delivered[len(roots):]}
+    links = dag_cbor.decode(bytes.fromhex(by_cid[bytes(index[0]).hex()][2]))
     assert links == [cid for cid, _ in contents]
-    for original, cid, params in zip(models, links, parameters, strict=True):
-        wire = by_cid[bytes(cid).hex()]
+    recovered = []
+    for original, cid in zip(models, links, strict=True):
+        event = by_cid[bytes(cid).hex()]
+        wire = bytes.fromhex(event[2])
         restored = loads(wire)
         assert restored == original
-        successful, faulting = restored["local_edges"]
-        assert successful["summary"]["guard"].args[0] is faulting["summary"]["guard"].args[0]
-        check_outcomes(restored, *params)
         assert dumps(restored) == wire
         assert hashlib.sha256(wire).digest() == cid.raw_digest
+        # Rebind payload references to the roots serialized from Lean's *typed*
+        # expressions, so concrete execution also checks the Lean reader.
+        native_document = decode_document(wire)
+        native_document["expression_dag"] = event[4]
+        recovered.append((restored, from_document(native_document)))
+    return recovered
 
 
 def main(executable):
@@ -224,10 +235,29 @@ def main(executable):
            st.integers(0, 2**40), st.booleans(), st.booleans(), st.booleans())
     @example([257, 8], 513, True, True, True)
     def property_test(widths, seed, multi_root, reverse, repeat):
-        check(executable, widths, seed, multi_root, reverse, repeat)
+        parameters = [(0x4000 + index * 16 + seed % 8, width,
+                       ((1 << (width - 1)) | seed) % (1 << width)) for index, width in enumerate(widths)]
+        recovered = roundtrip(executable, [model(*params) for params in parameters], multi_root, reverse, repeat)
+        for (doc, native), params in zip(recovered, parameters, strict=True):
+            successful, faulting = doc["local_edges"]
+            assert successful["summary"]["guard"].args[0] is faulting["summary"]["guard"].args[0]
+            check_outcomes(doc, *params)
+            check_outcomes(native, *params)
+
+    @settings(max_examples=32, derandomize=True, deadline=None)
+    @given(programs(), st.booleans())
+    def program_roundtrip(case, reverse):
+        original, valuations = case
+        (restored, native), = roundtrip(executable, [original], False, reverse, False)
+        assert successors(original, valuations) == successors(restored, valuations) == successors(native, valuations)
+        for edge in restored["local_edges"]:
+            summary = edge["summary"]
+            if summary["target"]["kind"] == "symbolic":
+                assert summary["target"]["value"] is summary["mirrored_pc"]
 
     property_test()
-    print("CAR and AYXG round trips passed on 40 generated cases and one explicit wide, linked case.")
+    program_roundtrip()
+    print("CAR and AYXG round trips passed on 32 generated programs, 40 generated archives and one regression.")
 
 
 if __name__ == "__main__":
