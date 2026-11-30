@@ -16,11 +16,6 @@ updates:
     patterns: ["*"]
     multi-ecosystem-group: "suite-dependencies"
 
-  - package-ecosystem: "pip"
-    directory: "/"
-    patterns: ["*"]
-    multi-ecosystem-group: "suite-dependencies"
-
   - package-ecosystem: "github-actions"
     directory: "/"
     patterns: ["*"]
