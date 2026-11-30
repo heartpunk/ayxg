@@ -25,3 +25,24 @@ require floatlib from (run_io do
 @[default_target]
 lean_lib Ayxg where
   globs := #[`Ayxg.*]
+
+target carArchive pkg : System.FilePath := do
+  let src := pkg.dir / "native" / "car"
+  let inputs ← #["Cargo.toml", "Cargo.lock", "build.rs", "lean_car.c",
+                 "src/lib.rs", "src/dag_cbor.rs"].mapM fun (name : String) =>
+    inputTextFile (src / name)
+  let targetDir := pkg.buildDir / "car-native"
+  let out := targetDir / "release" / nameToStaticLib "ayxg_car"
+  let includeDir ← getLeanIncludeDir
+  buildFileAfterDep out (Job.mixArray inputs) (fun _ => do
+    proc { cmd := "cargo",
+           args := #["build", "--locked", "--release", "--manifest-path", (src / "Cargo.toml").toString,
+                     "--target-dir", targetDir.toString],
+           env := #[("LEAN_INCLUDE_DIR", some includeDir.toString)] })
+    getLeanTrace
+
+extern_lib ayxgCarNative pkg := fetch <| pkg.target ``carArchive
+
+lean_exe carDifferential where
+  root := `Main
+  srcDir := "tests/car"

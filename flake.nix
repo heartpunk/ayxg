@@ -32,6 +32,7 @@
         };
         in let projectShell = pkgs.mkShell {
             inputsFrom = [ ifrl.devShells.${system}.default ];
+            packages = [ pkgs.cargo pkgs.rustc ];
             IFRL_ANGR_ENVIRONMENT = "${ifrl.packages.${system}.angr-python}";
             AYXG_NIX_LIBSTDCXX_ROOT =
               pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.stdenv.cc.cc.lib}";
