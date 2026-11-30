@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from itertools import pairwise
 from typing import Any
 
 from .codec import SCHEMA, from_document, to_document
@@ -83,7 +84,7 @@ def _shape(obj: dict) -> tuple[str, ...]:
 
 def _ordered(rows: Any, key: Callable, field: str) -> list:
     values = [key(row) for row in _list(rows, field)]
-    if any(left >= right for left, right in zip(values, values[1:])):
+    if any(left >= right for left, right in pairwise(values)):
         raise ValueError(f"{field} must be sorted and unique")
     return values
 
@@ -124,9 +125,8 @@ def pack_document(document: dict) -> list:
                 _index(value["$expr"], len(roots), "expression root")
                 return
             shapes.add(_shape(value))
-            if set(value) == {"name", "sort"}:
-                if type(value["name"]) is str:
-                    names.add(value["name"])
+            if set(value) == {"name", "sort"} and type(value["name"]) is str:
+                names.add(value["name"])
             for child in value.values():
                 collect(child)
         elif isinstance(value, list):

@@ -4,9 +4,12 @@ Encoder imported from Ghot61d60539 extractor/artifact.py; node ordering and
 signature are unchanged. Its Lean counterpart is Ghot.QfAbv.TypedArtifact.
 """
 from __future__ import annotations
+
 import json
 from typing import Any
-from .expr import TypedExpr
+
+from .expr import ArtifactError, TypedExpr
+
 
 def typed_expr_roots_dag(
     roots: tuple[TypedExpr, ...],
@@ -131,7 +134,7 @@ def from_document(document: Any) -> Any:
     if not isinstance(dag, dict) or set(dag) != {"encoding", "nodes", "roots"} or dag["encoding"] != "typed-expr-roots-dag-v1":
         raise ValueError("expected typed expression roots DAG")
     if not isinstance(dag["nodes"], list) or not isinstance(dag["roots"], list):
-        raise ValueError("DAG nodes and roots must be lists")
+        raise ArtifactError("DAG nodes and roots must be lists")
     nodes: list[TypedExpr] = []
     for index, record in enumerate(dag["nodes"]):
         if not isinstance(record, dict) or "args" not in record:

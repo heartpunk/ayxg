@@ -53,7 +53,7 @@ jobs:
           "$RUNNER_TEMP/ayxg-car-oracle/bin/python" -m pip install --require-hashes -r tests/car/requirements.txt
       - name: Run Python, Lean, and Bazel checks in the shared flake environment
         run: |
-          nix develop .#ci --no-write-lock-file --command bash -euo pipefail -c '
+          nix develop .#ci --no-write-lock-file --command bash -euo pipefail -s <<'CHECKS'
             PYTHONPATH=python python -m pytest -p no:cacheprovider -q tests/unit
             lake exe cache get
             lake build Ayxg
@@ -67,4 +67,4 @@ jobs:
             lake env lean tests/lean/BvSGtRegression.lean
             bazel build //...
             bazel test //... --test_output=errors
-          '
+          CHECKS
