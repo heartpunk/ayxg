@@ -18,6 +18,8 @@ python.toolchain(python_version = "3.12")
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 pip.parse(
     hub_name = "ayxg_cbor_pypi",
+    # multiformats and its registry package depend on each other.
+    experimental_requirement_cycles = {"multiformats_registry": ["multiformats", "multiformats-config"]},
     download_only = True,
     python_interpreter = "python3.12",
     python_version = "3.12",
