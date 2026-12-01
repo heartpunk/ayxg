@@ -11,7 +11,7 @@ private def checked {α : Type} : Except String α → IO α
   | .ok value => pure value
   | .error message => throw (IO.userError message)
 
-private def checkCase [FPInterpretation] (j : Json) : Except String Unit := do
+private def checkCase (j : Json) : Except String Unit := do
   let width ← natField j "width"
   let lhs ← natField j "lhs"
   let rhs ← natField j "rhs"

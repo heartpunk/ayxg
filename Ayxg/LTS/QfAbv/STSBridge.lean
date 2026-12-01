@@ -3,8 +3,6 @@ import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
 
 namespace Ayxg.QfAbv
 
-variable [FPInterpretation]
-
 open _root_.Ayxg.LTS.QfAbv
 
 /-- Embed one whole-state QF_ABV transformer as an edge at the sole structural
@@ -47,6 +45,8 @@ theorem toControlEdge_mem_iff {Γ : Ctx}
     exact hs ▸ hmem
   · intro h
     exact List.mem_map.mpr ⟨step, h, rfl⟩
+
+variable [FPInterpretation]
 
 /-- The converted edge has exactly the original guard/update denotation. -/
 theorem toControlEdge_denotes_iff {Γ : Ctx} (step : QFAbvStep Γ)

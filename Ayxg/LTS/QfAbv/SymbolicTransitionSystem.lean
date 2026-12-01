@@ -130,6 +130,7 @@ def WellFormed {C : Type} {Γ : Ctx} {E : Type}
     (m : SymbolicTransitionSystem C Γ E) : Prop :=
   ∀ c edge, edge ∈ m.transAt c → m.edgeSemantics.source edge = c
 
+omit [FPInterpretation] in
 /-- Membership in a well-formed source bucket determines the edge source. -/
 theorem transAt_mem_src {C : Type} {Γ : Ctx} {E : Type}
     {m : SymbolicTransitionSystem C Γ E}

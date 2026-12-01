@@ -82,14 +82,17 @@ def edgeSemantics {C : Type} {Γ : Ctx} :
   symbolicLabel := SymbolicTransition.label
   nextControl := fun edge sourceCfg => edge.tgt.getD sourceCfg.control
 
+omit [FPInterpretation] in
 @[simp] theorem edgeSemantics_source {C : Type} {Γ : Ctx}
     (edge : SymbolicTransition C Γ) :
     edgeSemantics.source edge = edge.src := rfl
 
+omit [FPInterpretation] in
 @[simp] theorem edgeSemantics_symbolicLabel {C : Type} {Γ : Ctx}
     (edge : SymbolicTransition C Γ) :
     edgeSemantics.symbolicLabel edge = edge.label := rfl
 
+omit [FPInterpretation] in
 @[simp] theorem edgeSemantics_nextControl {C : Type} {Γ : Ctx}
     (edge : SymbolicTransition C Γ) (sourceCfg : Config C Γ) :
     edgeSemantics.nextControl edge sourceCfg =

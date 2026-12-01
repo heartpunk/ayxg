@@ -5,9 +5,11 @@ open Lean Ayxg.QfAbv Ayxg.QfAbv.JsonCodec
 
 -- Kernel-checked examples exercise the public evaluator with an arbitrary FP
 -- interpretation: integer arithmetic must not depend on floating-point choices.
+set_option linter.concreteInstances false in
 private def divide [FPInterpretation] (w a b : Nat) : BitVec w :=
   Eval.eval (Γ := []) .nil (.bvBin .sdiv w (.bvLit w a) (.bvLit w b))
 
+set_option linter.concreteInstances false in
 private theorem divide_eq [FPInterpretation] (w a b : Nat) :
     divide w a b = BitVec.smtSDiv (BitVec.ofNat w a) (BitVec.ofNat w b) := rfl
 

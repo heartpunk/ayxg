@@ -46,7 +46,7 @@ local instance pbtFPInterpretation : FPInterpretation where
     let expression := Json.mkObj [
       ("op", toJson operator), ("sort", sort),
       ("args", toJson #[literal left, literal right])]
-    let .ok (.mk (.bv w) term) := parseExpr [] expression
+    let .ok (.mk (.bv _) term) := parseExpr [] expression
       | throw (IO.userError "failed to parse generated bvsrem expression")
     let actual := (Eval.eval (Γ := []) .nil term).toNat
     unless actual == expected do
