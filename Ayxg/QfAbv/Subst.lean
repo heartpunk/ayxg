@@ -140,19 +140,19 @@ theorem Expr.eval_rename {Γsrc Γdst : Ctx} (ρ : Renaming Γsrc Γdst)
   | _, .boolLit _ => rfl
   | _, .bvLit _ _ => rfl
   | _, .rmLit mode => rfl
-  | _, .fpFromBits f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .fpToBits f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .fpUnary op f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
+  | _, .fpFromBits f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .fpToBits f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .fpUnary op f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
   | _, .fpBinary op f a b => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ a, Expr.eval_rename ρ envSrc envDst hρ b]
   | _, .fpRounded op f rm a b => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ a, Expr.eval_rename ρ envSrc envDst hρ b]
   | _, .fpFma f rm a b c => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ a, Expr.eval_rename ρ envSrc envDst hρ b, Expr.eval_rename ρ envSrc envDst hρ c]
-  | _, .fpSqrt f rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .fpRoundToIntegral f rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
+  | _, .fpSqrt f rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .fpRoundToIntegral f rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e]
   | _, .fpCompare op f a b => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ a, Expr.eval_rename ρ envSrc envDst hρ b]
-  | _, .fpClassify op f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .fpToBv signed f width rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .fpFromBv signed width f rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .fpCast src dst rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
+  | _, .fpClassify op f e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .fpToBv signed f width rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .fpFromBv signed width f rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .fpCast src dst rm e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ rm, Expr.eval_rename ρ envSrc envDst hρ e]
   | _, .eqFp f a b => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ a, Expr.eval_rename ρ envSrc envDst hρ b]
   | _, .eqRoundingMode a b => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ a, Expr.eval_rename ρ envSrc envDst hρ b]
   | _, .constArray _ _ value => by
@@ -166,14 +166,16 @@ theorem Expr.eval_rename {Γsrc Γdst : Ctx} (ρ : Renaming Γsrc Γdst)
         Expr.eval_rename ρ envSrc envDst hρ q]
   | _, .ite c t e => by
       simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ c,
-        Expr.eval_rename ρ envSrc envDst hρ t, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
+        Expr.eval_rename ρ envSrc envDst hρ t, Expr.eval_rename ρ envSrc envDst hρ e]
   | _, .bvBin _ _ a b => by
       simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ a,
         Expr.eval_rename ρ envSrc envDst hρ b]
-  | _, .bvNot _ e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .zeroExt _ _ e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .signExt _ _ e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
-  | _, .extract _ e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e] <;> rfl
+  | _, .bvNot _ e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .zeroExt _ _ e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .signExt _ _ e => by simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
+  | _, .extract _ e => by
+      simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ e]
+      rfl
   | _, .concat _ _ l r => by
       simp [Expr.rename, Eval.eval, Expr.eval_rename ρ envSrc envDst hρ l,
         Expr.eval_rename ρ envSrc envDst hρ r]
@@ -348,19 +350,19 @@ theorem Expr.eval_subst {Γsrc Γdst : Ctx} (σ : Subst Γsrc Γdst) (env : Env 
   | _, .boolLit _ => rfl
   | _, .bvLit _ _ => rfl
   | _, .rmLit mode => rfl
-  | _, .fpFromBits f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
-  | _, .fpToBits f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
-  | _, .fpUnary op f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
+  | _, .fpFromBits f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
+  | _, .fpToBits f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
+  | _, .fpUnary op f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
   | _, .fpBinary op f a b => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env a, Expr.eval_subst σ env b]
   | _, .fpRounded op f rm a b => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env a, Expr.eval_subst σ env b]
   | _, .fpFma f rm a b c => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env a, Expr.eval_subst σ env b, Expr.eval_subst σ env c]
-  | _, .fpSqrt f rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e] <;> rfl
-  | _, .fpRoundToIntegral f rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e] <;> rfl
+  | _, .fpSqrt f rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e]
+  | _, .fpRoundToIntegral f rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e]
   | _, .fpCompare op f a b => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env a, Expr.eval_subst σ env b]
-  | _, .fpClassify op f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
-  | _, .fpToBv signed f width rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e] <;> rfl
-  | _, .fpFromBv signed width f rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e] <;> rfl
-  | _, .fpCast src dst rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e] <;> rfl
+  | _, .fpClassify op f e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
+  | _, .fpToBv signed f width rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e]
+  | _, .fpFromBv signed width f rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e]
+  | _, .fpCast src dst rm e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env rm, Expr.eval_subst σ env e]
   | _, .eqFp f a b => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env a, Expr.eval_subst σ env b]
   | _, .eqRoundingMode a b => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env a, Expr.eval_subst σ env b]
   | _, .constArray _ _ value => by
@@ -372,13 +374,15 @@ theorem Expr.eval_subst {Γsrc Γdst : Ctx} (σ : Subst Γsrc Γdst) (env : Env 
       simp [Expr.subst, Eval.eval, Expr.eval_subst σ env p, Expr.eval_subst σ env q]
   | _, .ite c t e => by
       simp [Expr.subst, Eval.eval, Expr.eval_subst σ env c, Expr.eval_subst σ env t,
-        Expr.eval_subst σ env e] <;> rfl
+        Expr.eval_subst σ env e]
   | _, .bvBin _ _ a b => by
       simp [Expr.subst, Eval.eval, Expr.eval_subst σ env a, Expr.eval_subst σ env b]
-  | _, .bvNot _ e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
-  | _, .zeroExt _ _ e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
-  | _, .signExt _ _ e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
-  | _, .extract _ e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e] <;> rfl
+  | _, .bvNot _ e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
+  | _, .zeroExt _ _ e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
+  | _, .signExt _ _ e => by simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
+  | _, .extract _ e => by
+      simp [Expr.subst, Eval.eval, Expr.eval_subst σ env e]
+      rfl
   | _, .concat _ _ l r => by
       simp [Expr.subst, Eval.eval, Expr.eval_subst σ env l, Expr.eval_subst σ env r]
   | _, .select _ _ mem key => by
