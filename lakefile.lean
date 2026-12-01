@@ -9,9 +9,9 @@ package ayxg where
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
 
--- Pin the upstream-based FloatLib revision with the IEEE axiom-footprint fix.
+-- Match the upstream FloatLib revision in flake.lock.
 require floatlib from git
-  "https://github.com/heartpunk/FloatLib.git" @ "20f1ace9c7a5182978bad0416d886f856c004eb1"
+  "https://github.com/lean-dojo/FloatLib.git" @ "7835e85cafd3cc9af7ebfe194fa36c51f5e7a97c"
 
 @[default_target]
 lean_lib Ayxg where

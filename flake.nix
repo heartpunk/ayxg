@@ -4,7 +4,7 @@
   inputs.nixpkgs.follows = "ifrl/nixpkgs";
   inputs.lean4-nix.follows = "ifrl/lean4-nix";
   inputs.floatlib-src = {
-    url = "github:heartpunk/FloatLib/20f1ace9c7a5182978bad0416d886f856c004eb1";
+    url = "github:lean-dojo/FloatLib/main";
     flake = false;
   };
   outputs = { nixpkgs, lean4-nix, ifrl, floatlib-src, ... }:
