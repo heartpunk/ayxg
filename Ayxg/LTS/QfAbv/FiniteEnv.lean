@@ -1,4 +1,7 @@
-import Ayxg.QfAbv.Eval
+module
+
+public import Ayxg.QfAbv.Env
+
 import Mathlib.Data.List.Pi
 
 namespace Ayxg
@@ -8,12 +11,12 @@ namespace QfAbv
 open _root_.Ayxg.QfAbv
 
 /-- An executable list with a proof that it covers its type. -/
-structure Coverage (α : Type) where
+public structure Coverage (α : Type) where
   values : List α
   complete : ∀ x : α, x ∈ values
 
 /-- All fixed-width bit vectors, enumerated by their finite encodings. -/
-def bitVecCoverage (w : Nat) : Coverage (BitVec w) where
+public def bitVecCoverage (w : Nat) : Coverage (BitVec w) where
   values := List.ofFn (fun i : Fin (2 ^ w) => BitVec.ofFin i)
   complete := by
     intro x
@@ -22,12 +25,12 @@ def bitVecCoverage (w : Nat) : Coverage (BitVec w) where
 
 /-- Decoding an already canonical floating-point value's raw encoding gives
 back that value. -/
-theorem fpValue_ofBits_rawBits {f : FPFormat} (x : FPValue f) :
+public theorem fpValue_ofBits_rawBits {f : FPFormat} (x : FPValue f) :
     FPValue.ofBits f x.rawBits = x :=
   FPValue.ofBits_rawBits x
 
 /-- The canonical FP carrier is covered by all raw bit encodings. -/
-def fpValueCoverage (f : FPFormat) : Coverage (FPValue f) where
+public def fpValueCoverage (f : FPFormat) : Coverage (FPValue f) where
   values := (bitVecCoverage f.bitWidth).values.map (FPValue.ofBits f)
   complete := by
     intro x
@@ -35,12 +38,12 @@ def fpValueCoverage (f : FPFormat) : Coverage (FPValue f) where
     exact ⟨x.rawBits, (bitVecCoverage f.bitWidth).complete x.rawBits,
       fpValue_ofBits_rawBits x⟩
 
-def roundingModeCoverage : Coverage RoundingMode where
+public def roundingModeCoverage : Coverage RoundingMode where
   values := [.rne, .rna, .rtp, .rtn, .rtz]
   complete := by intro mode; cases mode <;> simp
 
 /-- All total arrays over finite bit-vector index and value types. -/
-def arrayCoverage (iw vw : Nat) : Coverage (Mem iw vw) := by
+public def arrayCoverage (iw vw : Nat) : Coverage (Mem iw vw) := by
   let indices := bitVecCoverage iw
   let values := bitVecCoverage vw
   exact
@@ -60,7 +63,7 @@ def arrayCoverage (iw vw : Nat) : Coverage (Mem iw vw) := by
           rfl }
 
 /-- An executable complete enumeration for every QF_ABV semantic sort. -/
-def denoteCoverage : (sort : TermSort) → Coverage (Denote sort)
+public def denoteCoverage : (sort : TermSort) → Coverage (Denote sort)
   | .bool =>
       { values := [false, true]
         complete := by intro b; cases b <;> simp }
@@ -70,7 +73,7 @@ def denoteCoverage : (sort : TermSort) → Coverage (Denote sort)
   | .roundingMode => roundingModeCoverage
 
 /-- An executable complete enumeration of all environments in a context. -/
-def envCoverage : (Γ : Ctx) → Coverage (Env Γ)
+public def envCoverage : (Γ : Ctx) → Coverage (Env Γ)
   | [] =>
       { values := [.nil]
         complete := by intro env; cases env; simp }
@@ -89,9 +92,9 @@ def envCoverage : (Γ : Ctx) → Coverage (Env Γ)
               exact ⟨tail, tails.complete tail, rfl⟩ }
 
 /-- The list used by the region emptiness checker. -/
-def enumerateEnv (Γ : Ctx) : List (Env Γ) := (envCoverage Γ).values
+public def enumerateEnv (Γ : Ctx) : List (Env Γ) := (envCoverage Γ).values
 
-theorem mem_enumerateEnv {Γ : Ctx} (env : Env Γ) :
+public theorem mem_enumerateEnv {Γ : Ctx} (env : Env Γ) :
     env ∈ enumerateEnv Γ := (envCoverage Γ).complete env
 
 end QfAbv
