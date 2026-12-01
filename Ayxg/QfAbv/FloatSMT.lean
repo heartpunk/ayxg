@@ -1,11 +1,8 @@
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.Carrier
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.ExactValue
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Dyadic
 public import FloatLib.Numerics.Exact.Dyadic.Order
 
 /-!

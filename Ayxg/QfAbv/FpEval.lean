@@ -2,6 +2,7 @@ module
 
 public import Ayxg.QfAbv.FPValue
 public import Ayxg.QfAbv.FloatSMT
+public import Aesop.BuiltinRules  -- Lean tracks the rules registered on `PUnit.unit`.
 
 @[expose] public section
 
