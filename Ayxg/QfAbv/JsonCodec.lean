@@ -1,5 +1,5 @@
 import Lean.Data.Json.FromToJson.Basic
-import Ayxg.QfAbv.Step
+import Ayxg.QfAbv.Ast
 
 namespace Ayxg.QfAbv.JsonCodec
 open Lean
