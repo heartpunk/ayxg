@@ -1,4 +1,6 @@
-import Ayxg.QfAbv.FpTypes
+module
+
+public import Ayxg.QfAbv.FpTypes
 
 /-
 A compact intrinsically typed QF_ABV expression AST used for the concrete
@@ -14,7 +16,7 @@ namespace Ayxg
 namespace QfAbv
 
 /-- QF_ABV term sorts used by the core expression language. -/
-inductive TermSort where
+public inductive TermSort where
   | bool : TermSort
   | bv : Nat → TermSort
   | array : Nat → Nat → TermSort
@@ -28,40 +30,40 @@ This is an initial QF_BV subset, not full SMT-LIB QF_ABV coverage. Missing
 operators still include rotates, repeat, `bvcomp`, and several derived
 bitwise variants such as nand/nor/xnor.
 -/
-inductive BvBinOp where
+public inductive BvBinOp where
   | add | sub | mul | udiv | sdiv | urem | srem | and | or | xor | shl | lshr | ashr
   deriving DecidableEq, Repr
 
 /-- A named sorted declaration. Names are retained for parsing/printing/provenance;
     evaluation uses positions, not string lookup. -/
-structure Decl where
+public structure Decl where
   name : String
   sort : TermSort
   deriving DecidableEq, Repr
 
 /-- Typing context. Convention: the head is the most recent/innermost binding. -/
-abbrev Ctx := List Decl
+public abbrev Ctx := List Decl
 
 /-- A typed de Bruijn variable: proof that context `Γ` contains a value of sort `s`. -/
-inductive Var : Ctx → TermSort → Type where
+public inductive Var : Ctx → TermSort → Type where
   | here : Var (d :: Γ) d.sort
   | there : Var Γ s → Var (d :: Γ) s
 
 /-- Well-formed extraction bounds for extracting from a bit-vector of width `w`. -/
-structure ExtractSpec (w : Nat) where
+public structure ExtractSpec (w : Nat) where
   hi : Nat
   lo : Nat
   hi_lt_width : hi < w
   lo_le_hi : lo ≤ hi
 
 /-- The resulting width of an extraction. -/
-def ExtractSpec.width {w : Nat} (spec : ExtractSpec w) : Nat :=
+@[expose] public def ExtractSpec.width {w : Nat} (spec : ExtractSpec w) : Nat :=
   spec.hi - spec.lo + 1
 
 mutual
 
 /-- Typed QF_ABV expressions over a declaration context. -/
-inductive Expr : Ctx → TermSort → Type where
+public inductive Expr : Ctx → TermSort → Type where
   | var : Var Γ s → Expr Γ s
   | boolLit : Bool → Expr Γ .bool
   /-- Bit-vector literal. Evaluation uses `BitVec.ofNat w v` (modulo width);
@@ -111,7 +113,7 @@ inductive Expr : Ctx → TermSort → Type where
 
 /-- A parallel binding group from old context `Γ` to extended context `Γ'`.
     Every RHS is typed in old `Γ`, so sibling binders are not visible to RHSs. -/
-inductive Bindings : Ctx → Ctx → Type where
+public inductive Bindings : Ctx → Ctx → Type where
   | nil : Bindings Γ Γ
   | cons : (name : String) → (sort : TermSort) →
       Expr Γ sort → Bindings Γ Γ' →
@@ -121,16 +123,16 @@ end
 
 /-- Signed greater-than is represented by signed less-than with reversed operands,
 matching the Z3 `bvsgt` import rewrite. -/
-def Expr.bvSgt {Γ : Ctx} (w : Nat) (lhs rhs : Expr Γ (.bv w)) : Expr Γ .bool :=
+@[expose] public def Expr.bvSgt {Γ : Ctx} (w : Nat) (lhs rhs : Expr Γ (.bv w)) : Expr Γ .bool :=
   .bvSlt w rhs lhs
 
 /-- Existential wrapper for expressions whose sort is not statically known to callers. -/
-inductive TypedExpr (Γ : Ctx) where
+public inductive TypedExpr (Γ : Ctx) where
   | mk (s : TermSort) (expr : Expr Γ s) : TypedExpr Γ
 
 namespace TypedExpr
 
-def sort {Γ : Ctx} : TypedExpr Γ → TermSort
+@[expose] public def sort {Γ : Ctx} : TypedExpr Γ → TermSort
   | .mk s _ => s
 
 end TypedExpr
