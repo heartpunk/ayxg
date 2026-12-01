@@ -15,3 +15,13 @@ jobs:
       baseline-ref: main
       python-nix-shell: ''
       lean-nix-shell: '.#ci'
+      lean-check-lint: true
+      lean-check-imports: true
+      lean-import-modules: >-
+        Ayxg.LTS
+        Ayxg.QfAbv.FpTypes
+        Ayxg.QfAbv.Ast
+        Ayxg.QfAbv.FPValue
+        Ayxg.QfAbv.Env
+        Ayxg.QfAbv.JsonCodec
+        Ayxg.LTS.QfAbv.FiniteEnv
