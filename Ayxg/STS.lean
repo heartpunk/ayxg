@@ -1,4 +1,8 @@
-import Ayxg.LTS
+module
+
+public import Ayxg.LTS
+
+@[expose] public section
 
 namespace Ayxg
 
