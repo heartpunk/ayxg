@@ -1,12 +1,43 @@
 import Ayxg.QfAbv.FpTypes
-import FloatLib.Floats.Formats.BinaryInterchange.SMT.Proof
+import Ayxg.QfAbv.FloatSMT
 
 namespace Ayxg.QfAbv
 open FloatLib.Floats.Formats.BinaryInterchange
 
+private theorem ieeeBias_pos (width : Nat) (h : 2 ≤ width) :
+    0 < FloatFormat.ieeeBias width := by
+  have hindex : 1 ≤ width - 1 := Nat.le_sub_of_add_le h
+  have hpow : 2 ≤ 2 ^ (width - 1) := by
+    simpa only [Nat.pow_one] using Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) hindex
+  exact Nat.sub_pos_of_lt (Nat.lt_of_lt_of_le (by decide : 1 < 2) hpow)
+
+private theorem ieeeBias_le_maxFiniteExponent (width : Nat) :
+    FloatFormat.ieeeBias width ≤ FloatFormat.Encoding.maxFiniteExponent .ieee width := by
+  change 2 ^ (width - 1) - 1 ≤ 2 ^ width - 2
+  cases width with
+  | zero => decide
+  | succ width =>
+    rw [Nat.succ_sub_one, Nat.pow_succ]
+    have h : (2 ^ width - 1) * 2 = 2 ^ width * 2 - 2 := by
+      rw [Nat.sub_mul, Nat.one_mul]
+    rw [← h]
+    exact Nat.le_mul_of_pos_right _ (by decide)
+
+/-- The standard IEEE descriptor with constructive proofs of the bias bounds. -/
 def FPFormat.floatFormat (f : FPFormat) : FloatFormat :=
-  FloatFormat.ieee f.exponentBits (f.significandBits - 1)
+  FloatFormat.custom f.exponentBits (f.significandBits - 1)
+    (FloatFormat.ieeeBias f.exponentBits) .ieee
     f.exponent_ge_two (Nat.sub_pos_of_lt f.significand_ge_two)
+    (ieeeBias_pos f.exponentBits f.exponent_ge_two) (ieeeBias_le_maxFiniteExponent f.exponentBits)
+
+/-- The IEEE NaN test on the natural-number storage word. -/
+def ieeeNaNBits {fmt : FloatFormat} (x : Model fmt) : Bool :=
+  let exponent := (x.bits.toNat >>> fmt.fracWidth) &&& (FloatFormat.expAllOnes fmt).toNat
+  let fraction := x.bits.toNat &&& (FloatFormat.fracMask fmt).toNat
+  exponent == FloatFormat.expAllOnesNat fmt && fraction != 0
+
+theorem ieeeNaNBits_eq {fmt : FloatFormat} (x : Model fmt) :
+    ieeeNaNBits x = Model.IEEE.isNaN x := rfl
 
 def canonicalNaN (f : FPFormat) : Model f.floatFormat :=
   Model.ofNatBits (((2 ^ f.exponentBits - 1) * 2 ^ (f.significandBits - 1)) + 1)
@@ -14,18 +45,18 @@ def canonicalNaN (f : FPFormat) : Model f.floatFormat :=
 /-- One SMT NaN value; payload and sign are erased at the carrier boundary. -/
 structure FPValue (f : FPFormat) where
   model : Model f.floatFormat
-  canonical : model.isNaN = false ∨ model = canonicalNaN f
-  deriving DecidableEq, Repr
+  canonical : ieeeNaNBits model = false ∨ model = canonicalNaN f
+  deriving DecidableEq
 
 def FPValue.ofModel {f : FPFormat} (value : Model f.floatFormat) : FPValue f :=
-  if h : value.isNaN = true then ⟨canonicalNaN f, Or.inr rfl⟩
-  else ⟨value, Or.inl (by cases hv : value.isNaN <;> simp_all)⟩
+  if h : ieeeNaNBits value = true then ⟨canonicalNaN f, Or.inr rfl⟩
+  else ⟨value, Or.inl (by cases hv : ieeeNaNBits value <;> simp_all)⟩
 
 def FPValue.ofBits (f : FPFormat) (bits : BitVec f.bitWidth) : FPValue f :=
   ofModel (Model.ofNatBits bits.toNat)
 
 theorem FPFormat.floatFormat_bitWidth (f : FPFormat) : f.floatFormat.bitWidth = f.bitWidth := by
-  simp only [FPFormat.floatFormat, FloatFormat.bitWidth, FloatFormat.ieee, FPFormat.bitWidth]
+  simp only [FPFormat.floatFormat, FloatFormat.bitWidth, FloatFormat.custom, FPFormat.bitWidth]
   have := f.significand_ge_two
   omega
 
@@ -81,7 +112,7 @@ def rounded {f : FPFormat} (op : FpRoundedOp) (rm : RoundingMode) (x y : FPValue
 def fma {f : FPFormat} (rm : RoundingMode) (x y z : FPValue f) : FPValue f :=
   FPValue.ofModel (Model.SMT.fma (mode rm) x.model y.model z.model)
 def sqrt {f : FPFormat} (rm : RoundingMode) (x : FPValue f) : FPValue f :=
-  FPValue.ofModel (Model.SMT.sqrt (by rfl) (mode rm) x.model)
+  FPValue.ofModel (Model.SMT.sqrt (mode rm) x.model)
 def roundToIntegral {f : FPFormat} (rm : RoundingMode) (x : FPValue f) : FPValue f :=
   FPValue.ofModel (Model.SMT.roundToIntegral (mode rm) x.model)
 
@@ -95,7 +126,7 @@ def compare {f : FPFormat} (op : FpCompareOp) (x y : FPValue f) : Bool :=
 def classify {f : FPFormat} (op : FpClassifyOp) (x : FPValue f) : Bool :=
   match op with
   | .normal => x.model.expField != 0 && x.model.isFinite | .subnormal => x.model.isSubnormal
-  | .zero => x.model.isZero | .infinite => x.model.isInf | .nan => x.model.isNaN
+  | .zero => x.model.isZero | .infinite => x.model.isInfinite | .nan => x.model.isNaN
   | .negative => !x.model.isNaN && x.model.signBit
   | .positive => !x.model.isNaN && !x.model.signBit
 
@@ -112,9 +143,7 @@ def toBV {f : FPFormat} (signed : Bool) (width : Nat) (rm : RoundingMode) (x : F
 def fromBV (signed : Bool) (f : FPFormat) (rm : RoundingMode) {width : Nat} (x : BitVec width) : FPValue f :=
   let n : Int := if signed then x.toInt else x.toNat
   let exact : FloatLib.Numerics.Dyadic := { negative := n < 0, significand := n.natAbs, exponent := 0 }
-  FPValue.ofModel <| match (mode rm).ieee? with
-  | some ieee => Model.roundDyadicWithRounding f.floatFormat ieee exact
-  | none => Model.SMT.roundRNA f.floatFormat exact
+  FPValue.ofModel (Model.SMT.roundDyadic f.floatFormat (mode rm) exact)
 
 def cast (src dst : FPFormat) (rm : RoundingMode) (x : FPValue src) : FPValue dst :=
   FPValue.ofModel (Model.SMT.cast src.floatFormat dst.floatFormat (mode rm) x.model)

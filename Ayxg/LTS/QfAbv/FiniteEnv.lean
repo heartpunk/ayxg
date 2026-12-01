@@ -28,7 +28,7 @@ theorem fpValue_ofBits_rawBits {f : FPFormat} (x : FPValue f) :
   rw [FPValue.rawBits_roundtrip]
   cases x with
   | mk model canonical =>
-    by_cases hnan : model.isNaN = true
+    by_cases hnan : ieeeNaNBits model = true
     · have hmodel : model = canonicalNaN f := by
         rcases canonical with hfalse | heq
         · simp [hfalse] at hnan
