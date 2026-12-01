@@ -51,13 +51,19 @@ jobs:
         run: |
           nix develop .#ci --no-write-lock-file --command bash -euo pipefail -c '
             PYTHONPATH=python python -m pytest -p no:cacheprovider -q tests/unit
-            lake exe cache get
+            lean_checks=(
+              tests/lean/FPAxiomRegression.lean
+              tests/lean/BvSDivRegression.lean
+              tests/lean/BvSRemRegression.lean
+              tests/lean/BvSGtRegression.lean
+            )
+            # The cross-language PBT also invokes Lean on BvSRemGeneratedCases.
+            python .ci/lean-cache.py "${lean_checks[@]}" tests/lean/BvSRemGeneratedCases.lean
             lake build Ayxg
             PYTHONPATH=python python tests/tools/bvsrem_cross_language_pbt.py
-            lake env lean tests/lean/FPAxiomRegression.lean
-            lake env lean tests/lean/BvSDivRegression.lean
-            lake env lean tests/lean/BvSRemRegression.lean
-            lake env lean tests/lean/BvSGtRegression.lean
+            for lean_check in "${lean_checks[@]}"; do
+              lake env lean "$lean_check"
+            done
           '
       - name: Run Bazel checks with the IFRL Angr environment
         run: |
