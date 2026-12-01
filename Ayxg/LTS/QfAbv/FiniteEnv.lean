@@ -23,19 +23,8 @@ def bitVecCoverage (w : Nat) : Coverage (BitVec w) where
 /-- Decoding an already canonical floating-point value's raw encoding gives
 back that value. -/
 theorem fpValue_ofBits_rawBits {f : FPFormat} (x : FPValue f) :
-    FPValue.ofBits f x.rawBits = x := by
-  unfold FPValue.ofBits
-  rw [FPValue.rawBits_roundtrip]
-  cases x with
-  | mk model canonical =>
-    by_cases hnan : ieeeNaNBits model = true
-    · have hmodel : model = canonicalNaN f := by
-        rcases canonical with hfalse | heq
-        · simp [hfalse] at hnan
-        · exact heq
-      subst model
-      simp [FPValue.ofModel, hnan]
-    · simp [FPValue.ofModel, hnan]
+    FPValue.ofBits f x.rawBits = x :=
+  FPValue.ofBits_rawBits x
 
 /-- The canonical FP carrier is covered by all raw bit encodings. -/
 def fpValueCoverage (f : FPFormat) : Coverage (FPValue f) where
