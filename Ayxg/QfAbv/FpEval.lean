@@ -14,12 +14,12 @@ def canonicalNaN (f : FPFormat) : Model f.floatFormat :=
 /-- One SMT NaN value; payload and sign are erased at the carrier boundary. -/
 structure FPValue (f : FPFormat) where
   model : Model f.floatFormat
-  canonical : model.isNaN = false ∨ model = canonicalNaN f
+  canonical : Model.IEEE.isNaN model = false ∨ model = canonicalNaN f
   deriving DecidableEq
 
 def FPValue.ofModel {f : FPFormat} (value : Model f.floatFormat) : FPValue f :=
-  if h : value.isNaN = true then ⟨canonicalNaN f, Or.inr rfl⟩
-  else ⟨value, Or.inl (by cases hv : value.isNaN <;> simp_all)⟩
+  if h : Model.IEEE.isNaN value = true then ⟨canonicalNaN f, Or.inr rfl⟩
+  else ⟨value, Or.inl (by cases hv : Model.IEEE.isNaN value <;> simp_all)⟩
 
 def FPValue.ofBits (f : FPFormat) (bits : BitVec f.bitWidth) : FPValue f :=
   ofModel (Model.ofNatBits bits.toNat)
