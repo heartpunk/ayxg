@@ -1,5 +1,9 @@
-import Ayxg.QfAbv.FPValue
-import Ayxg.QfAbv.FloatSMT
+module
+
+public import Ayxg.QfAbv.FPValue
+public import Ayxg.QfAbv.FloatSMT
+
+@[expose] public section
 
 namespace Ayxg.QfAbv
 open FloatLib.Floats.Formats.BinaryInterchange

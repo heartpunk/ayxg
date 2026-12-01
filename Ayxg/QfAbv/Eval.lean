@@ -1,5 +1,9 @@
-import Ayxg.QfAbv.Env
-import Ayxg.QfAbv.FpEval
+module
+
+public import Ayxg.QfAbv.Env
+public import Ayxg.QfAbv.FpEval
+
+@[expose] public section
 
 namespace Ayxg
 namespace QfAbv
