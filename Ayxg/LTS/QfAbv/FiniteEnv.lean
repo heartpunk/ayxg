@@ -6,7 +6,6 @@ namespace LTS
 namespace QfAbv
 
 open _root_.Ayxg.QfAbv
-open FloatLib.Floats.Formats.BinaryInterchange (Model)
 
 /-- An executable list with a proof that it covers its type. -/
 structure Coverage (α : Type) where
@@ -29,7 +28,7 @@ theorem fpValue_ofBits_rawBits {f : FPFormat} (x : FPValue f) :
   rw [FPValue.rawBits_roundtrip]
   cases x with
   | mk model canonical =>
-    by_cases hnan : Model.IEEE.isNaN model = true
+    by_cases hnan : ieeeNaNBits model = true
     · have hmodel : model = canonicalNaN f := by
         rcases canonical with hfalse | heq
         · simp [hfalse] at hnan
