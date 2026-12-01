@@ -23,6 +23,7 @@ def toControlSystem {Γ : Ctx} (steps : List (QFAbvStep Γ)) :
   _root_.Ayxg.LTS.QfAbv.SymbolicTransitionSystem.legacy
     (fun _ => steps.map QFAbvStep.toControlEdge)
 
+omit [FPInterpretation] in
 private theorem toControlEdge_injective {Γ : Ctx} :
     Function.Injective (QFAbvStep.toControlEdge (Γ := Γ)) := by
   intro a b h

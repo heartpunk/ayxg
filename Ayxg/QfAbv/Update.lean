@@ -48,6 +48,7 @@ private theorem lookup_eval_ofFamily : {Γold Γout : Ctx} →
           (Γold := Γold) (Γout := Γout)
           (fun x => rhs (.there x)) env x)
 
+omit [FPInterpretation] in
 private theorem env_eq_of_lookup_eq : {Γ : Ctx} →
     (left right : Env Γ) →
     (∀ {s : TermSort} (x : Var Γ s),
