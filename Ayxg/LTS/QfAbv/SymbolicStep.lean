@@ -3,6 +3,7 @@ module
 public import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
 public import Ayxg.QfAbv.Step
 public import Init.ShareCommon
+import all Init.ShareCommon
 
 namespace Ayxg.LTS.QfAbv.SymbolicTransitionSystem
 
