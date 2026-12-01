@@ -1,6 +1,7 @@
 module
 
 public import Ayxg.QfAbv.Update
+import Std.Tactic.BVDecide.Normalize.Prop
 
 @[expose] public section
 

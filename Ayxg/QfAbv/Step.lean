@@ -2,6 +2,7 @@ module
 
 public import Ayxg.STS
 public import Ayxg.QfAbv.SymbolicLabel
+import Std.Tactic.BVDecide.Normalize.Prop
 
 @[expose] public section
 

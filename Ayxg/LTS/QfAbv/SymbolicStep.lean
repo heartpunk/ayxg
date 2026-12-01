@@ -2,8 +2,8 @@ module
 
 public import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
 public import Ayxg.QfAbv.Step
-public import Init.ShareCommon
 import all Init.ShareCommon
+import Std.Tactic.BVDecide.Normalize.Prop
 
 namespace Ayxg.LTS.QfAbv.SymbolicTransitionSystem
 
