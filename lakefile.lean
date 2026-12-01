@@ -16,3 +16,6 @@ require floatlib from git
 @[default_target]
 lean_lib Ayxg where
   globs := #[`Ayxg.*]
+  -- Callers choose how to interpret underspecified floating-point results.
+  -- A global FPInterpretation instance would silently choose for them.
+  leanOptions := #[⟨`weak.linter.concreteInstances, false⟩]
