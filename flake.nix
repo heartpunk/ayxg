@@ -1,6 +1,6 @@
 {
   description = "AYXG shared formal STS library environment";
-  inputs.ifrl.url = "github:heartpunk/ifrl/5010e961a5cf1729ebfee8a2befcdb2d5cf52cc7";
+  inputs.ifrl.url = "github:heartpunk/ifrl/main";
   inputs.nixpkgs.follows = "ifrl/nixpkgs";
   inputs.lean4-nix.follows = "ifrl/lean4-nix";
   inputs.floatlib-src = {
