@@ -1,4 +1,8 @@
-import Ayxg.QfAbv.Eval
+module
+
+public import Ayxg.QfAbv.Eval
+
+@[expose] public section
 
 namespace Ayxg
 namespace QfAbv

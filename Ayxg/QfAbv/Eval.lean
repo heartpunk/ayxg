@@ -1,5 +1,10 @@
-import Ayxg.QfAbv.Env
-import Ayxg.QfAbv.FpEval
+module
+
+public import Ayxg.QfAbv.Env
+public import Ayxg.QfAbv.FpEval
+public import Std.Tactic.BVDecide.Normalize.BitVec  -- Registers normalization for `BitVec.extractLsb`.
+
+@[expose] public section
 
 namespace Ayxg
 namespace QfAbv

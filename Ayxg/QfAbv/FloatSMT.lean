@@ -1,10 +1,9 @@
-import FloatLib.Floats.Formats.BinaryInterchange.Model.Carrier
-import FloatLib.Floats.Formats.BinaryInterchange.Model.ExactValue
-import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
-import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
-import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
-import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Dyadic
-import FloatLib.Numerics.Exact.Dyadic.Order
+module
+
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
+public import FloatLib.Numerics.Exact.Dyadic.Order
 
 /-!
 AYXG's SMT-LIB rounding-mode adapter over FloatLib's public IEEE runtime API.
@@ -13,6 +12,9 @@ directly. The upstream runtime operations are not a drop-in replacement for
 the former `SMT.Proof` API, so this adapter keeps AYXG's solver-facing surface
 local and explicit.
 -/
+
+@[expose] public section
+
 namespace FloatLib.Floats.Formats.BinaryInterchange.Model.SMT
 
 inductive RoundingMode where
