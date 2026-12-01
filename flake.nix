@@ -1,6 +1,6 @@
 {
   description = "AYXG shared formal STS library environment";
-  inputs.ifrl.url = "github:heartpunk/ifrl/57aec6a76653d65a8ed8c3ef67a7551950e2fc01";
+  inputs.ifrl.url = "github:heartpunk/ifrl/5010e961a5cf1729ebfee8a2befcdb2d5cf52cc7";
   inputs.nixpkgs.follows = "ifrl/nixpkgs";
   inputs.lean4-nix.follows = "ifrl/lean4-nix";
   inputs.floatlib-src = {
@@ -29,7 +29,6 @@
             AYXG_NIX_LIBSTDCXX_ROOT =
               pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.stdenv.cc.cc.lib}";
             shellHook = ''
-              export CPATH="${pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.glibc.dev}/include"}''${CPATH:+:$CPATH}"
               # The disposable Lean bridge uses this same source as Lake.
               export AYXG_FLOATLIB_SOURCE="${floatlib-src}"
             '';
