@@ -19,6 +19,7 @@ jobs:
       lean-check-imports: true
       lean-import-modules: >-
         Ayxg.LTS
+        Ayxg.STS
         Ayxg.QfAbv.FpTypes
         Ayxg.QfAbv.Ast
         Ayxg.QfAbv.FPValue
@@ -27,7 +28,13 @@ jobs:
         Ayxg.QfAbv.FloatSMT
         Ayxg.QfAbv.FpEval
         Ayxg.QfAbv.Eval
+        Ayxg.QfAbv.ByteMemory
         Ayxg.QfAbv.Subst
         Ayxg.QfAbv.Update
         Ayxg.QfAbv.LetChain
+        Ayxg.QfAbv.SymbolicLabel
+        Ayxg.QfAbv.Step
+        Ayxg.LTS.QfAbv.SymbolicTransition
+        Ayxg.LTS.QfAbv.SymbolicTransitionSystem
+        Ayxg.LTS.QfAbv.SymbolicStep
         Ayxg.LTS.QfAbv.FiniteEnv

@@ -1,6 +1,9 @@
-import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
-import Ayxg.QfAbv.Step
-import Init.ShareCommon
+module
+
+public import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
+public import Ayxg.QfAbv.Step
+import all Init.ShareCommon
+import Std.Tactic.BVDecide.Normalize.Prop
 
 namespace Ayxg.LTS.QfAbv.SymbolicTransitionSystem
 
@@ -10,13 +13,13 @@ variable [FPInterpretation]
 
 /-- One symbolic successor keeps the source transition label alongside the
 composed guard/update step. -/
-structure SymbolicSuccessor (E : Type) (Γinput Γ : Ctx) where
+public structure SymbolicSuccessor (E : Type) (Γinput Γ : Ctx) where
   edge : E
   step : QFAbvAdapter Γinput Γ
 
 /-- Voogd stepping for a unit-control source-indexed system. Every returned
 successor retains the exact source edge that produced it. -/
-def symbolicStep {Γinput Γ : Ctx} {E : Type}
+@[expose] public def symbolicStep {Γinput Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E)
     (input : QFAbvAdapter Γinput Γ) : List (SymbolicSuccessor E Γinput Γ) :=
   ShareCommon.shareCommon' <|
@@ -27,7 +30,7 @@ def symbolicStep {Γinput Γ : Ctx} {E : Type}
 /-- Regard an already constructed list of labeled symbolic successors as an
 STS whose control is `Unit` and whose state transformer is the successor's
 complete QF_ABV step. -/
-def ofSymbolicSuccessors {Γ : Ctx} {E : Type}
+@[expose] public def ofSymbolicSuccessors {Γ : Ctx} {E : Type}
     (successors : List (SymbolicSuccessor E Γ Γ)) :
     SymbolicTransitionSystem Unit Γ (SymbolicSuccessor E Γ Γ) where
   edgeSemantics := {
@@ -40,7 +43,7 @@ def ofSymbolicSuccessors {Γ : Ctx} {E : Type}
 
 /-- Packaging symbolic successors preserves exactly their membership and
 complete guarded state-transformer semantics. -/
-theorem ofSymbolicSuccessors_transition_iff {Γ : Ctx} {E : Type}
+public theorem ofSymbolicSuccessors_transition_iff {Γ : Ctx} {E : Type}
     (successors : List (SymbolicSuccessor E Γ Γ))
     (source target : Config Unit Γ) (successor : SymbolicSuccessor E Γ Γ) :
     (ofSymbolicSuccessors successors).toLTS.Tr source successor target ↔
@@ -57,7 +60,7 @@ theorem ofSymbolicSuccessors_transition_iff {Γ : Ctx} {E : Type}
 
 /-- Exact connection between each returned labeled successor and the
 source-indexed LTS transition relation, with the label preserved. -/
-theorem symbolicStep_denotes_iff {Γinput Γ : Ctx} {E : Type}
+public theorem symbolicStep_denotes_iff {Γinput Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E)
     (input : QFAbvAdapter Γinput Γ) (ρ : Env Γinput) (edge : E) (target : Env Γ) :
     (∃ successor ∈ model.symbolicStep input,
@@ -112,7 +115,7 @@ theorem symbolicStep_denotes_iff {Γinput Γ : Ctx} {E : Type}
 
 /-- Packaging a symbolic step as an STS preserves its exact source transition,
 including the original edge label and the input guard/update semantics. -/
-theorem ofSymbolicSuccessors_symbolicStep_transition_iff {Γ : Ctx} {E : Type}
+public theorem ofSymbolicSuccessors_symbolicStep_transition_iff {Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E) (input : QFAbvAdapter Γ Γ)
     (source : Env Γ) (edge : E) (target : Env Γ) :
     (∃ successor,
@@ -131,7 +134,7 @@ theorem ofSymbolicSuccessors_symbolicStep_transition_iff {Γ : Ctx} {E : Type}
       (ofSymbolicSuccessors_transition_iff _ _ _ _).2 ⟨member, denotes⟩, edgeEq⟩
 
 /-- Every admitted returned successor denotes its own exact source edge. -/
-theorem symbolicStep_sound {Γinput Γ : Ctx} {E : Type}
+public theorem symbolicStep_sound {Γinput Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E)
     (input : QFAbvAdapter Γinput Γ) (successor : SymbolicSuccessor E Γinput Γ)
     (member : successor ∈ model.symbolicStep input) (ρ : Env Γinput)
@@ -147,7 +150,7 @@ theorem symbolicStep_sound {Γinput Γ : Ctx} {E : Type}
 
 /-- Every source-indexed edge from an admitted represented state is returned
 with the same edge label and its exact concrete target. -/
-theorem symbolicStep_complete {Γinput Γ : Ctx} {E : Type}
+public theorem symbolicStep_complete {Γinput Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E)
     (input : QFAbvAdapter Γinput Γ) (ρ : Env Γinput) (edge : E)
     (target : Env Γ)
@@ -160,7 +163,7 @@ theorem symbolicStep_complete {Γinput Γ : Ctx} {E : Type}
 
 omit [FPInterpretation] in
 /-- Enumeration preserves edge count, including duplicate or infeasible edges. -/
-theorem symbolicStep_length {Γinput Γ : Ctx} {E : Type}
+public theorem symbolicStep_length {Γinput Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E)
     (input : QFAbvAdapter Γinput Γ) :
     (model.symbolicStep input).length = (model.transAt ()).length := by

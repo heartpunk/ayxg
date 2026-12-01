@@ -1,4 +1,8 @@
-import Ayxg.QfAbv.SymbolicLabel
+module
+
+public import Ayxg.QfAbv.SymbolicLabel
+
+@[expose] public section
 
 namespace Ayxg
 namespace LTS
