@@ -24,4 +24,10 @@ jobs:
         Ayxg.QfAbv.FPValue
         Ayxg.QfAbv.Env
         Ayxg.QfAbv.JsonCodec
+        Ayxg.QfAbv.FloatSMT
+        Ayxg.QfAbv.FpEval
+        Ayxg.QfAbv.Eval
+        Ayxg.QfAbv.Subst
+        Ayxg.QfAbv.Update
+        Ayxg.QfAbv.LetChain
         Ayxg.LTS.QfAbv.FiniteEnv
