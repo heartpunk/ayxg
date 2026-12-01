@@ -16,12 +16,11 @@
           inherit system;
           overlays = [ (lean4-nix.readToolchainFile ./lean-toolchain) ];
         };
-          z3Python = import ./nix/z3-python.nix { inherit pkgs; };
           python = pkgs.python312.withPackages (ps: [
-            z3Python
             ps.coverage
             ps.hypothesis
             ps.pytest
+            ps.z3-solver
           ]);
           bazel = import (ifrl.outPath + "/nix/bazel.nix") { inherit pkgs; };
           projectShell = {
