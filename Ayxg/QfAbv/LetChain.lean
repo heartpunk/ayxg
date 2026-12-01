@@ -1,4 +1,8 @@
-import Ayxg.QfAbv.Update
+module
+
+public import Ayxg.QfAbv.Update
+
+@[expose] public section
 
 namespace Ayxg.QfAbv
 

@@ -1,4 +1,8 @@
-import Ayxg.QfAbv.Subst
+module
+
+public import Ayxg.QfAbv.Subst
+
+public section
 
 namespace Ayxg
 namespace QfAbv
@@ -32,7 +36,7 @@ def identity (Γ : Ctx) : StateUpdate Γ Γ :=
 /-- Evaluate a simultaneous update. All right-hand sides are evaluated in the
 old environment, and the resulting values are assembled into the output
 environment. -/
-def eval {Γold Γout : Ctx} (env : Env Γold) : StateUpdate Γold Γout → Env Γout
+@[expose] def eval {Γold Γout : Ctx} (env : Env Γold) : StateUpdate Γold Γout → Env Γout
   | .nil => Env.nil
   | .cons rhs rest => Env.cons (Eval.eval env rhs) (eval env rest)
 
@@ -74,7 +78,7 @@ theorem eval_identity {Γ : Ctx} (env : Env Γ) :
 
 /-- View a simultaneous state update as the typed substitution that maps each
 output variable to its old-context right-hand side. -/
-def toSubst : {Γold Γout : Ctx} → StateUpdate Γold Γout → Subst Γout Γold
+@[expose] def toSubst : {Γold Γout : Ctx} → StateUpdate Γold Γout → Subst Γout Γold
   | _, _, .nil => fun x => nomatch x
   | _, _, .cons rhs rest =>
       fun
@@ -100,7 +104,7 @@ theorem lookup_eval_eq_eval_toSubst {Γold Γout : Ctx}
 
 /-- Sequentially compose simultaneous state updates by substituting the left
 update into every right-hand side of the right update. -/
-def compose : {Γ₀ Γ₁ Γ₂ : Ctx} →
+@[expose] def compose : {Γ₀ Γ₁ Γ₂ : Ctx} →
     StateUpdate Γ₀ Γ₁ → StateUpdate Γ₁ Γ₂ → StateUpdate Γ₀ Γ₂
   | _, _, _, _, .nil => .nil
   | _, _, _, left, .cons rhs rest => .cons (Expr.subst left.toSubst rhs) (compose left rest)
