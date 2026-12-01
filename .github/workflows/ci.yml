@@ -47,7 +47,7 @@ jobs:
           git config --global --add url.https://github.com/.insteadOf git@github.com:
       - name: Evaluate the pinned Nix flake
         run: nix flake check --no-write-lock-file
-      - name: Run Python, Lean, and Bazel checks in the shared flake environment
+      - name: Run Python and Lean checks in the CI flake environment
         run: |
           nix develop .#ci --no-write-lock-file --command bash -euo pipefail -c '
             PYTHONPATH=python python -m pytest -p no:cacheprovider -q tests/unit
@@ -58,6 +58,10 @@ jobs:
             lake env lean tests/lean/BvSDivRegression.lean
             lake env lean tests/lean/BvSRemRegression.lean
             lake env lean tests/lean/BvSGtRegression.lean
+          '
+      - name: Run Bazel checks with the IFRL Angr environment
+        run: |
+          nix develop --no-write-lock-file --command bash -euo pipefail -c '
             bazel build //...
             bazel test //... --test_output=errors
           '

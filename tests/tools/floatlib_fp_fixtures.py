@@ -38,7 +38,7 @@ def main():
                     ('mul',z3.fpMul(rm,val(a),val(b)),f'Model.SMT.mul .{name} {lean(a)} {lean(b)}'),
                     ('div',z3.fpDiv(rm,val(a),val(b)),f'Model.SMT.div .{name} {lean(a)} {lean(b)}'),
                     ('fma',z3.fpFMA(rm,val(a),val(b),val(c)),f'Model.SMT.fma .{name} {lean(a)} {lean(b)} {lean(c)}'),
-                    ('sqrt',z3.fpSqrt(rm,val(a)),f'Model.SMT.sqrt (by rfl) .{name} {lean(a)}'),
+                    ('sqrt',z3.fpSqrt(rm,val(a)),f'Model.SMT.sqrt .{name} {lean(a)}'),
                     ('integral',z3.fpRoundToIntegral(rm,val(a)),f'Model.SMT.roundToIntegral .{name} {lean(a)}')]:
                     nan=z3.is_true(z3.simplify(z3.fpIsNaN(expr)))
                     bits=0 if nan else z3.simplify(z3.fpToIEEEBV(expr)).as_long()

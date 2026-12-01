@@ -16,17 +16,24 @@
           inherit system;
           overlays = [ (lean4-nix.readToolchainFile ./lean-toolchain) ];
         };
-        in let floatlib = pkgs.applyPatches {
+        in let
+          # Preserve the axiom-footprint workaround while using FloatLib's
+          # upstream SMT rounding API.
+          floatlibPatch = ./nix/floatlib-axiom-footprint-lean436.patch;
+          floatlibKey = builtins.hashString "sha256"
+            "${floatlib-src.rev}:${builtins.hashFile "sha256" floatlibPatch}";
+          floatlib = pkgs.applyPatches {
           name = "floatlib-ayxg-scoped";
           src = floatlib-src;
-          patches = [
-            # Preserve the existing axiom-footprint workaround. Only the RNA
-            # patch is retired by the Lean 4.36 upstream FloatLib migration.
-            ./nix/floatlib-axiom-footprint-lean436.patch
-          ];
+          patches = [ floatlibPatch ];
         };
         in let z3Python = import ./nix/z3-python.nix { inherit pkgs; };
-          python = pkgs.python312.withPackages (_: [ z3Python ]);
+          python = pkgs.python312.withPackages (ps: [
+            z3Python
+            ps.coverage
+            ps.hypothesis
+            ps.pytest
+          ]);
           bazel = import (ifrl.outPath + "/nix/bazel.nix") { inherit pkgs; };
           projectShell = {
             packages = [ pkgs.git pkgs.curl pkgs.lean python bazel ];
@@ -35,7 +42,7 @@
             shellHook = ''
               export CPATH="${pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.glibc.dev}/include"}''${CPATH:+:$CPATH}"
               export AYXG_FLOATLIB_SOURCE="${floatlib}"
-              export AYXG_FLOATLIB_SOURCE_KEY="d24844f039320a024c7548f992920562d9a71a60-axiom-footprint"
+              export AYXG_FLOATLIB_SOURCE_KEY="${floatlibKey}"
             '';
           };
         in {
