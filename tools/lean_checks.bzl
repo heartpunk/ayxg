@@ -55,18 +55,14 @@ def _launcher(ctx):
         if path not in files:
             files[path] = file
 
-    manifest = ctx.actions.declare_file(ctx.label.name + ".lean-files")
-    ctx.actions.write(manifest, "".join([
-        path + "\t" + _runfile_path(ctx, files[path]) + "\n"
-        for path in sorted(files)
-    ]))
+    import_root = "/".join([ctx.workspace_name, ".lean-checks", ctx.label.name])
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.expand_template(
         template = ctx.file._template,
         output = script,
         substitutions = {
             "%{lean}": LEAN,
-            "%{manifest}": _runfile_path(ctx, manifest),
+            "%{import_root}": import_root,
             "%{script}": _runfile_path(ctx, ctx.file.src) if ctx.file.src else "",
             "%{arguments}": " ".join(["'" + arg.replace("'", "'\\''") + "'" for arg in ctx.attr.check_args]),
             "%{audit}": "1" if ctx.attr.forbid_sorry_axiom else "0",
@@ -75,7 +71,10 @@ def _launcher(ctx):
     )
     return [DefaultInfo(
         executable = script,
-        runfiles = ctx.runfiles(files = files.values() + ctx.files.data + ctx.files.src + [manifest]),
+        runfiles = ctx.runfiles(
+            files = ctx.files.data + ctx.files.src,
+            root_symlinks = {import_root + "/" + path: file for path, file in files.items()},
+        ),
     )]
 
 _attrs = {
