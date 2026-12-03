@@ -1,5 +1,6 @@
 load("@rules_python//python:defs.bzl", "py_library", "py_test")
 load("//:ifrl_lean_imports.bzl", "IFRL_LEGACY_IMPORTS")
+load("//tools:differential_tests.bzl", "differential_tests")
 load("//tools:lean_checks.bzl", "lean_check_runner", "lean_check_test")
 load("//tools:lean_legacy.bzl", "lean_legacy_module")
 
@@ -261,6 +262,30 @@ _BV_DEPS = [
     "//Ayxg/QfAbv:Eval",
     "//Ayxg/QfAbv:JsonCodec",
 ]
+
+lean_check_runner(
+    name = "differential_lean",
+    src = "tests/lean_bridge/Bridge.lean",
+    deps = [
+        "//Ayxg/QfAbv:JsonCodec",
+        "//Ayxg/QfAbv:Step",
+    ],
+)
+
+lean_check_test(
+    name = "lean_bridge_examples_test",
+    check_args = ["tests/lean_bridge/Bridge/Examples.lean"],
+    data = ["tests/lean_bridge/Bridge/Examples.lean"],
+    deps = [
+        "//Ayxg:STS",
+        "//Ayxg/LTS/QfAbv:STSBridge",
+        "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
+        "//Ayxg/QfAbv:Step",
+        "//Ayxg/QfAbv:Subst",
+    ],
+)
+
+differential_tests()
 
 lean_check_test(
     name = "bvsdiv_regression_test",

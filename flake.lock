@@ -52,23 +52,6 @@
         "type": "github"
       }
     },
-    "floatlib-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1795809311,
-        "narHash": "sha256-+PTpyxcWIqLGCcvrQws7i/S7tRJe6+7ReARf9mduz9g=",
-        "owner": "lean-dojo",
-        "repo": "FloatLib",
-        "rev": "7835e85cafd3cc9af7ebfe194fa36c51f5e7a97c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "lean-dojo",
-        "ref": "main",
-        "repo": "FloatLib",
-        "type": "github"
-      }
-    },
     "ifrl": {
       "inputs": {
         "cosmic-ray-src": "cosmic-ray-src",
@@ -148,7 +131,6 @@
     },
     "root": {
       "inputs": {
-        "floatlib-src": "floatlib-src",
         "ifrl": "ifrl",
         "lean4-nix": [
           "ifrl",

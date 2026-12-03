@@ -12,7 +12,7 @@ from ayxg.expr import BOOL, TermSort, TypedExpr
 from ayxg.fp import FPValue, FPInterpretation, UnderspecifiedFPKey, UnderspecifiedFPError, RoundingMode, fp_bits, rm_literal
 from ayxg.eval import eval_expr
 from ayxg.qfabv import QFAbvContext, QFAbvExpr, QFAbvValuation, decode_sort
-from differential_expr import LeanOracle
+from differential_expr import LeanOracle, test_artifacts
 
 OPS=('rm_lit','bv_to_fp','fp_construct','fp_abs','fp_neg','fp_add','fp_sub','fp_mul','fp_div','fp_fma','fp_sqrt','fp_rem','fp_round_to_integral','fp_min','fp_max','fp_eq','fp_lt','fp_le','fp_gt','fp_ge','fp_is_normal','fp_is_subnormal','fp_is_zero','fp_is_infinite','fp_is_nan','fp_is_negative','fp_is_positive','fp_to_ieee_bv','fp_to_sbv','fp_to_ubv','sbv_to_fp','ubv_to_fp','fp_to_fp','eq')
 
@@ -36,8 +36,8 @@ def expression(op,eb,sb,a,b,c,mode):
     raise ValueError(op)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--bridge-project',type=Path,required=True);p.add_argument('--artifacts',type=Path,default=Path('.differential-fp'));p.add_argument('--examples',type=int,default=20);args=p.parse_args();args.artifacts.mkdir(parents=True,exist_ok=True)
-    oracle=LeanOracle(args.bridge_project,args.artifacts);counts=Counter();format_counts=Counter();corners=0;ctx=QFAbvContext(());state=QFAbvValuation(ctx,())
+    p=argparse.ArgumentParser();p.add_argument('--bridge-runner',type=Path,required=True);p.add_argument('--artifacts',type=Path,default=test_artifacts('.differential-fp'));p.add_argument('--examples',type=int,default=20);args=p.parse_args();args.artifacts.mkdir(parents=True,exist_ok=True)
+    oracle=LeanOracle(args.bridge_runner,args.artifacts);counts=Counter();format_counts=Counter();corners=0;ctx=QFAbvContext(());state=QFAbvValuation(ctx,())
     def evaluate(node):return eval_expr(QFAbvExpr(ctx,decode_sort(node.sort),node),state)
     def check(node):
         try:value=evaluate(node)

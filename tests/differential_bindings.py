@@ -9,15 +9,15 @@ from ayxg.qfabv import QFAbvContext, QFAbvValuation, QFAbvExpr, decode_sort
 from ayxg.eval import eval_expr
 from ayxg.codec import dumps, loads, typed_expr_roots_dag
 from ayxg.z3 import expr_to_z3
-from differential_expr import LeanOracle
+from differential_expr import LeanOracle, test_artifacts
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--bridge-project', type=Path, required=True)
-    p.add_argument('--artifacts', type=Path, required=True)
+    p.add_argument('--bridge-runner', type=Path, required=True)
+    p.add_argument('--artifacts', type=Path, default=test_artifacts(".differential"))
     args = p.parse_args()
     args.artifacts.mkdir(parents=True, exist_ok=True)
-    oracle = LeanOracle(args.bridge_project, args.artifacts)
+    oracle = LeanOracle(args.bridge_runner, args.artifacts)
     bv = TermSort.bv(8)
     d = Declaration('x', bv)
     ctx = QFAbvContext((d, d))

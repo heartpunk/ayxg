@@ -1,37 +1,29 @@
 # Expression differential tests
 
-The oracle calls actual `Ayxg.QfAbv.Eval.eval` via lean.py's native FFI. A small
-JSON elaborator reconstructs intrinsically typed expressions/environments;
-arrays are compared extensionally by enumerating their bounded index domain.
-The expression, transition, and segment campaigns are in
-`differential_expr.py`, `differential_transition.py`, and
-`differential_segment.py`. `tests/unit` contains pytest contract examples and
-Hypothesis properties. Run them in the shared flake environment:
-`nix develop .#ci --command bash -c 'PYTHONPATH=python python -m pytest -p no:cacheprovider -q tests/unit'`.
+The oracle calls `Ayxg.QfAbv.Eval.eval` in a persistent Lean subprocess. A
+small JSON elaborator reconstructs intrinsically typed expressions and
+environments. Arrays are compared extensionally over their bounded index domain.
 
-The pinned lean.py revision is `5c972d1b0ceae56051b1e9960fe907e206a6a3bc`.
-Its FFI-only imports work with Lean 4.31. Its full Kernel/Z3 dependency closure
-does not; the disposable test checkout excludes those imports and dependencies.
-The real AYXG library has no lean.py dependency.
-
-Build once (Python 3.12, uv, git, and AYXG's Nix environment):
+Run the suites through Bazel in the shared Nix environment:
 
 ```sh
-nix develop --command python tests/prepare_lean_bridge.py /tmp/ayxg-differential
-uv venv --python python3.12 /tmp/ayxg-differential/venv
-uv pip install --python /tmp/ayxg-differential/venv/bin/python hypothesis pycparser
-nix develop --command env PYTHONPATH=python:/tmp/ayxg-differential/leanpy \
-  /tmp/ayxg-differential/venv/bin/python tests/differential_expr.py \
-  --bridge-project /tmp/ayxg-differential --examples 200 \
-  --artifacts /tmp/ayxg-differential-results
+nix develop --command bazel test //...
 ```
+
+Run a particular differential campaign with `bazel test
+//:differential_expr_test` (or `:differential_transition_test`,
+`:differential_segment_test`, `:differential_bindings_test`,
+`:differential_codec_test`, `:differential_fp_test`, or
+`:array_equality_differential_test`). Bazel retains the reports and minimized
+failures as undeclared test outputs. To change the campaign size, pass
+`--test_arg=--examples=200` to a campaign that accepts `--examples`.
 
 Each admitted root operator gets its own Hypothesis run. Generators preserve
 context/sort constraints while shrinking; they also generate shared Python DAG
 nodes. BV widths include 1,2,3,4,8,16,32,64; array index widths are 1..4.
 `summary.json` records actual call counts and failures. Mismatch JSON files
 retain the shrinking counterexample and both observed results; the Hypothesis
-database preserves failing examples. The Lean FFI runs in a persistent child
+database preserves failing examples. The Lean runner runs in a persistent child
 process so native failures become shrinkable test failures instead of killing
 Hypothesis. Per-call timeout is 20 seconds and is reported as an error.
 
@@ -41,14 +33,8 @@ preserving SMT-LIB results. This is independent of array semantics.
 
 ## Updates, guarded steps, and composition
 
-Using the same built bridge and environment:
-
-```sh
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=python:/tmp/ayxg-differential/leanpy \
-  /tmp/ayxg-differential/venv/bin/python tests/differential_transition.py \
-  --bridge-project /tmp/ayxg-differential --examples 1000 \
-  --artifacts /tmp/ayxg-transition-results
-```
+Run `bazel test //:differential_transition_test --test_arg=--examples=1000`
+for the larger transition campaign.
 
 The bridge elaborates heterogeneous typed updates and adapters, then calls actual
 Lean `StateUpdate.eval`, `StateUpdate.compose`, `QFAbvAdapter.compose`, and identity
@@ -68,9 +54,8 @@ retains failing examples. Production sources are unchanged by this campaign.
 
 ## Bounded segments and shared references
 
-After rebuilding the same bridge, run `tests/differential_segment.py` with
-`--bridge-project`, `--examples`, and `--artifacts` as above. It compares output
-sets for input adapter → 0..3 body transitions → any enabled exit adapter.
+Run `bazel test //:differential_segment_test` to compare output sets
+for input adapter → 0..3 body transitions → any enabled exit adapter.
 Both sides construct the actual segment datatypes and use their existing
 primitive evaluators; the exploration loops are test-only. This is not a proof
 of completeness for unbounded `Segment.denotes`.
@@ -91,11 +76,7 @@ evaluations.
 
 ## Basic Python contract suite
 
-Run with the standard pytest runner from the shared flake environment:
-
-```sh
-nix develop .#ci --command bash -c 'PYTHONPATH=python python -m pytest -p no:cacheprovider -q tests/unit'
-```
+Run `bazel test //:unit_test //:fp_test //:z3_test` in the same Nix environment.
 
 The unit suite checks sort/expression serialization and rejection contracts,
 every admitted operator with an explicit expected evaluation, public constructor
@@ -109,8 +90,7 @@ finite-support encodings. Explicit differential cases include empty contexts,
 heterogeneous contexts, guards evaluated after the preceding update, and the
 true/false outcomes of state-dependent guard evaluations.
 
-`tests/lean_bridge/Bridge/Examples.lean` is compiled with the existing FFI
-bridge build. It exercises parallel-let shadowing, renaming, substitution,
+`//:lean_bridge_examples_test` checks `tests/lean_bridge/Bridge/Examples.lean`. It exercises parallel-let shadowing, renaming, substitution,
 symbolic-label composition, QF_ABV STS/control views, and direct segment
 denotation. It also constructs generic STS/LTS runs (empty, one-step,
 concatenated, branching, cyclic, label-sensitive, and dead-end cases), accepted
