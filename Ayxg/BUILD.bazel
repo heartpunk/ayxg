@@ -1,0 +1,30 @@
+# Module graph from RewindVM run 03f9e21a483fa8da.
+
+load("@ifrl//bazel/lean:defs.bzl", "lean_module")
+
+lean_module(
+    name = "LTS",
+    src = "LTS.lean",
+    module_name = "Ayxg.LTS",
+    package_name = "ayxg",
+    options = {"weak.linter.concreteInstances": False},
+    visibility = [
+        "//visibility:public",
+    ],
+)
+
+lean_module(
+    name = "STS",
+    src = "STS.lean",
+    module_name = "Ayxg.STS",
+    package_name = "ayxg",
+    options = {"weak.linter.concreteInstances": False},
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        ":LTS",
+    ],
+)
+
+filegroup(name = "sources", srcs = glob(["**/*.lean"]), visibility = ["//:__pkg__"])
