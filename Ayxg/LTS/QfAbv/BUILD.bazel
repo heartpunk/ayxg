@@ -1,3 +1,4 @@
+load("//:ifrl_lean_imports.bzl", "IFRL_IMPORTS_2")
 # Module graph from RewindVM run 03f9e21a483fa8da.
 
 load("@ifrl//bazel/lean:defs.bzl", "lean_module")
@@ -12,7 +13,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
         "//Ayxg/QfAbv:Eval",
@@ -41,7 +42,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
         "//Ayxg/QfAbv:Eval",
@@ -65,7 +66,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
         "//Ayxg/QfAbv:Eval",

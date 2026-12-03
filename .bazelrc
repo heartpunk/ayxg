@@ -1,1 +1,2 @@
 common --repo_env=IFRL_ANGR_ENVIRONMENT
+common --repo_env=IFRL_LEAN_ARTIFACTS_CACHE_ONLY=1

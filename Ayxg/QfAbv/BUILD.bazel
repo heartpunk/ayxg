@@ -1,3 +1,4 @@
+load("//:ifrl_lean_imports.bzl", "IFRL_IMPORTS_1", "IFRL_IMPORTS_2")
 # Module graph from RewindVM run 03f9e21a483fa8da.
 
 load("@ifrl//bazel/lean:defs.bzl", "lean_module")
@@ -26,7 +27,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_1 + [
         ":Ast",
         ":FPValue",
         ":FpTypes",
@@ -43,7 +44,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":FPValue",
@@ -63,7 +64,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_1 + [
         ":FpTypes",
     ],
 )
@@ -78,6 +79,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
+    deps = IFRL_IMPORTS_2,
 )
 
 lean_module(
@@ -90,7 +92,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":FPValue",
         ":FloatSMT",
         ":FpTypes",
@@ -118,7 +120,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         "//Ayxg:LTS",
         "//Ayxg:STS",
         ":Ast",
@@ -144,7 +146,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":Eval",
@@ -165,7 +167,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":Eval",
@@ -188,7 +190,7 @@ lean_module(
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":Eval",

@@ -8,7 +8,7 @@ bazel_dep(name = "ifrl", version = "0.1.0")
 git_override(
     module_name = "ifrl",
     remote = "https://github.com/heartpunk/ifrl.git",
-    commit = "2e558d94f918130a6456b6084563dbfa9d53f3ab",
+    commit = "54a0dfd7499eb03e21ae3bcad96cac774290c0e7",
 )
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
@@ -41,3 +41,12 @@ angr_environment_repository(name = "shared_angr")
 
 native = use_extension("//tools:native.bzl", "native")
 use_repo(native, "ayxg_native")
+
+lean = use_extension("@ifrl//bazel/lean:repositories.bzl", "lean_repositories")
+use_repo(lean, "ifrl_aesop")
+
+floatlib = use_extension("@ifrl//bazel/lean:repositories.bzl", "floatlib_module")
+use_repo(floatlib, "ifrl_floatlib")
+
+batteries = use_extension("@ifrl//bazel/lean:repositories.bzl", "batteries_module")
+use_repo(batteries, "ifrl_batteries")

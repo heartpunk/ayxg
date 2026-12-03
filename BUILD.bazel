@@ -53,3 +53,12 @@ py_test(
     data = select({"@platforms//os:linux": ["@ayxg_native//:libstdc++.so.6"], "//conditions:default": []}),
     env = select({"@platforms//os:linux": {"AYXG_LIBSTDCXX_RLOCATION": "$(rlocationpath @ayxg_native//:libstdc++.so.6)"}, "//conditions:default": {}}),
 )
+
+filegroup(
+    name = "ifrl_vendored_lean",
+    srcs = [
+        "@ifrl//bazel/lean/aesop:aesop",
+        "@ifrl//bazel/lean/batteries:batteries",
+        "@ifrl//bazel/lean/floatlib:floatlib",
+    ],
+)
