@@ -210,6 +210,16 @@ class LeanOracle:
             self.process = subprocess.Popen(
                 [str(self.runner)],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr, text=True)
+            # Loading and elaborating the bridge can take longer than evaluating a request.
+            if not select.select([self.process.stdout], [], [], 120)[0]:
+                self.process.kill()
+                self.process.wait()
+                return {"error": "Lean startup timeout (120s)"}
+            ready = self.process.stdout.readline().strip()
+            if ready != "ready":
+                self.process.kill()
+                self.process.wait()
+                return {"error": "Lean bridge did not become ready", "output": ready}
         process = self.process
         try:
             process.stdin.write(json.dumps(request) + "\n")
