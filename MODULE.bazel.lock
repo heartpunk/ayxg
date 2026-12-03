@@ -215,23 +215,6 @@
         }
       }
     },
-    "@@ifrl+//bazel/lean:repositories.bzl%lean_repositories": {
-      "general": {
-        "bzlTransitiveDigest": "gZ4KzeBFURKiZgabpLQwQ3w3c/HGQ/b4/R2KO4rJ5kU=",
-        "usagesDigest": "oVuXlicTltB2rwDJWn8OvKctLv9Vzyv51q9BcUhkly4=",
-        "recordedInputs": [],
-        "generatedRepoSpecs": {
-          "ifrl_lean_tools": {
-            "repoRuleId": "@@ifrl+//bazel/lean:repositories.bzl%_tools_repository",
-            "attributes": {}
-          },
-          "ifrl_lean_artifacts": {
-            "repoRuleId": "@@ifrl+//bazel/lean:repositories.bzl%_artifact_repository",
-            "attributes": {}
-          }
-        }
-      }
-    },
     "@@pybind11_bazel+//:internal_configure.bzl%internal_configure_extension": {
       "general": {
         "bzlTransitiveDigest": "NRXra7941UfmNUyIxnLt82V5hULluVGL2nBsijTl4j4=",
