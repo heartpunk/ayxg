@@ -1,14 +1,15 @@
-module(name = "ayxg", version = "0.1.0")
+module(
+    name = "ayxg",
+    version = "0.1.0",
+)
 
 bazel_dep(name = "platforms", version = "1.1.0")
-
 bazel_dep(name = "rules_python", version = "2.5.1")
 bazel_dep(name = "ifrl", version = "0.1.0")
-
 git_override(
     module_name = "ifrl",
-    remote = "https://github.com/heartpunk/ifrl.git",
     commit = "7ceb97ee2c9f639d6f85d23915a9b17f0e47d47f",
+    remote = "https://github.com/heartpunk/ifrl.git",
 )
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
@@ -16,34 +17,53 @@ python.defaults(python_version = "3.12")
 python.toolchain(python_version = "3.12")
 
 nix_python_runtime = use_repo_rule(
-    "@rules_python//python/local_toolchains:repos.bzl", "local_runtime_repo"
+    "@rules_python//python/local_toolchains:repos.bzl",
+    "local_runtime_repo",
 )
+
 nix_python_toolchains = use_repo_rule(
-    "@rules_python//python/local_toolchains:repos.bzl", "local_runtime_toolchains_repo"
+    "@rules_python//python/local_toolchains:repos.bzl",
+    "local_runtime_toolchains_repo",
 )
+
 nix_python_runtime(
     name = "nix_python_3_12",
     interpreter_path = "python3.12",
     on_failure = "fail",
 )
+
 nix_python_toolchains(
     name = "nix_python_toolchains",
     runtimes = ["nix_python_3_12"],
     target_compatible_with = {"nix_python_3_12": ["HOST_CONSTRAINTS"]},
 )
+
 register_toolchains("@nix_python_toolchains//:all")
 
 angr_environment_repository = use_repo_rule(
-    "@ifrl//bazel/angr:repository.bzl", "angr_environment_repository"
+    "@ifrl//bazel/angr:repository.bzl",
+    "angr_environment_repository",
 )
-angr_environment_repository(name = "shared_angr")
 
+angr_environment_repository(name = "shared_angr")
 
 native = use_extension("//tools:native.bzl", "native")
 use_repo(native, "ayxg_native")
 
 lean = use_extension("@ifrl//bazel/lean:repositories.bzl", "lean_repositories")
 use_repo(lean, "ifrl_aesop", "ifrl_lean_artifacts", "ifrl_lean_tools")
+
+lean_cache_repository = use_repo_rule("//tools:lean_cache.bzl", "lean_cache_repository")
+
+lean_cache_repository(
+    name = "ayxg_lean_cache",
+    hashes = "//tools:lean-cache.sha256",
+)
+
+override_repo(
+    lean,
+    ifrl_lean_artifacts = "ayxg_lean_cache",
+)
 
 floatlib = use_extension("@ifrl//bazel/lean:repositories.bzl", "floatlib_module")
 use_repo(floatlib, "ifrl_floatlib")

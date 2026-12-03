@@ -1,1 +1,6 @@
-exports_files(["native.bzl"])
+exports_files([
+    "LeanChecks.lean",
+    "lean-cache.sha256",
+    "lean_check.sh",
+    "native.bzl",
+])

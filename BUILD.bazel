@@ -1,12 +1,19 @@
-load("//:ifrl_lean_imports.bzl", "IFRL_LEGACY_IMPORTS")
-load("//tools:lean_legacy.bzl", "lean_legacy_module")
 load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("//:ifrl_lean_imports.bzl", "IFRL_LEGACY_IMPORTS")
+load("//tools:lean_checks.bzl", "lean_check_runner", "lean_check_test")
+load("//tools:lean_legacy.bzl", "lean_legacy_module")
 
 package(default_visibility = ["//visibility:public"])
 
 py_library(
     name = "ayxg",
-    srcs = glob(["python/ayxg/*.py"], exclude = ["python/ayxg/z3.py", "python/ayxg/fp_z3.py"]),
+    srcs = glob(
+        ["python/ayxg/*.py"],
+        exclude = [
+            "python/ayxg/z3.py",
+            "python/ayxg/fp_z3.py",
+        ],
+    ),
     data = ["python/ayxg/py.typed"],
     imports = ["python"],
 )
@@ -25,17 +32,27 @@ filegroup(
 
 py_library(
     name = "z3",
-    srcs = ["python/ayxg/z3.py", "python/ayxg/fp_z3.py"],
+    srcs = [
+        "python/ayxg/fp_z3.py",
+        "python/ayxg/z3.py",
+    ],
     imports = ["python"],
-    deps = [":ayxg", "@shared_angr//:pkg"],
+    deps = [
+        ":ayxg",
+        "@shared_angr//:pkg",
+    ],
 )
 
 py_test(
     name = "z3_test",
     srcs = ["tests/unit/test_z3.py"],
-    main = "tests/unit/test_z3.py",
-    deps = [":z3", "@rules_python//python/runfiles"],
-    data = ["tests/fixtures/bvsrem.json", "tests/fixtures/bvsgt_cases.json"] + select({"@platforms//os:linux": ["@ayxg_native//:libstdc++.so.6"], "//conditions:default": []}),
+    data = [
+        "tests/fixtures/bvsgt_cases.json",
+        "tests/fixtures/bvsrem.json",
+    ] + select({
+        "@platforms//os:linux": ["@ayxg_native//:libstdc++.so.6"],
+        "//conditions:default": [],
+    }),
     env = select({
         "@platforms//os:linux": {
             "AYXG_BVSGT_CASES_RLOCATION": "$(rlocationpath //:tests/fixtures/bvsgt_cases.json)",
@@ -45,23 +62,37 @@ py_test(
             "AYXG_BVSGT_CASES_RLOCATION": "$(rlocationpath //:tests/fixtures/bvsgt_cases.json)",
         },
     }),
+    main = "tests/unit/test_z3.py",
+    deps = [
+        ":z3",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 py_test(
     name = "fp_test",
     srcs = ["tests/unit/test_fp.py"],
+    data = select({
+        "@platforms//os:linux": ["@ayxg_native//:libstdc++.so.6"],
+        "//conditions:default": [],
+    }),
+    env = select({
+        "@platforms//os:linux": {"AYXG_LIBSTDCXX_RLOCATION": "$(rlocationpath @ayxg_native//:libstdc++.so.6)"},
+        "//conditions:default": {},
+    }),
     main = "tests/unit/test_fp.py",
-    deps = [":z3", "@rules_python//python/runfiles"],
-    data = select({"@platforms//os:linux": ["@ayxg_native//:libstdc++.so.6"], "//conditions:default": []}),
-    env = select({"@platforms//os:linux": {"AYXG_LIBSTDCXX_RLOCATION": "$(rlocationpath @ayxg_native//:libstdc++.so.6)"}, "//conditions:default": {}}),
+    deps = [
+        ":z3",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 filegroup(
     name = "ifrl_vendored_lean",
     srcs = [
-        "@ifrl//bazel/lean/aesop:aesop",
-        "@ifrl//bazel/lean/batteries:batteries",
-        "@ifrl//bazel/lean/floatlib:floatlib",
+        "@ifrl//bazel/lean/aesop",
+        "@ifrl//bazel/lean/batteries",
+        "@ifrl//bazel/lean/floatlib",
     ],
 )
 
@@ -71,6 +102,8 @@ lean_legacy_module(
     src = "Ayxg.lean",
     module_name = "Ayxg",
     deps = IFRL_LEGACY_IMPORTS + [
+        "//Ayxg:LTS",
+        "//Ayxg:STS",
         "//Ayxg/LTS/QfAbv:ExecutableWholeRegion",
         "//Ayxg/LTS/QfAbv:FiniteEnv",
         "//Ayxg/LTS/QfAbv:Region",
@@ -99,8 +132,6 @@ lean_legacy_module(
         "//Ayxg/QfAbv:Subst",
         "//Ayxg/QfAbv:SymbolicLabel",
         "//Ayxg/QfAbv:Update",
-        "//Ayxg:LTS",
-        "//Ayxg:STS",
     ],
 )
 
@@ -108,6 +139,8 @@ filegroup(
     name = "lean",
     srcs = [
         "//:Ayxg",
+        "//Ayxg:LTS",
+        "//Ayxg:STS",
         "//Ayxg/LTS/QfAbv:ExecutableWholeRegion",
         "//Ayxg/LTS/QfAbv:FiniteEnv",
         "//Ayxg/LTS/QfAbv:Region",
@@ -139,7 +172,134 @@ filegroup(
         "//Ayxg/QfAbv:Subst",
         "//Ayxg/QfAbv:SymbolicLabel",
         "//Ayxg/QfAbv:Update",
-        "//Ayxg:LTS",
-        "//Ayxg:STS",
+    ],
+)
+
+_SHAKE_MODULES = [
+    "Ayxg.LTS",
+    "Ayxg.STS",
+    "Ayxg.QfAbv.FpTypes",
+    "Ayxg.QfAbv.Ast",
+    "Ayxg.QfAbv.FPValue",
+    "Ayxg.QfAbv.Env",
+    "Ayxg.QfAbv.JsonCodec",
+    "Ayxg.QfAbv.FloatSMT",
+    "Ayxg.QfAbv.FpEval",
+    "Ayxg.QfAbv.Eval",
+    "Ayxg.QfAbv.ByteMemory",
+    "Ayxg.QfAbv.Subst",
+    "Ayxg.QfAbv.Update",
+    "Ayxg.QfAbv.LetChain",
+    "Ayxg.QfAbv.SymbolicLabel",
+    "Ayxg.QfAbv.Step",
+    "Ayxg.LTS.QfAbv.SymbolicTransition",
+    "Ayxg.LTS.QfAbv.SymbolicTransitionSystem",
+    "Ayxg.LTS.QfAbv.SymbolicStep",
+    "Ayxg.LTS.QfAbv.FiniteEnv",
+]
+
+lean_check_test(
+    name = "shake_test",
+    src = "//tools:LeanChecks.lean",
+    check_args = ["shake"] + _SHAKE_MODULES,
+    tags = ["no-remote"],
+    deps = ["//" + "/".join(mod.split(".")[:-1]) + ":" + mod.split(".")[-1] for mod in _SHAKE_MODULES],
+)
+
+lean_check_test(
+    name = "lean_lint_test",
+    src = "//tools:LeanChecks.lean",
+    check_args = ["lint"],
+    tags = ["no-remote"],
+    deps = [":lean"],
+)
+
+lean_check_test(
+    name = "proof_audit_test",
+    check_args = [
+        "-DwarningAsError=true",
+        "notes/voogd-symbolic-step/ProofAudit.lean",
+    ],
+    data = ["notes/voogd-symbolic-step/ProofAudit.lean"],
+    tags = ["no-remote"],
+    deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
+)
+
+lean_check_test(
+    name = "fp_axiom_regression_test",
+    check_args = [
+        "-DwarningAsError=true",
+        "tests/lean/FPAxiomRegression.lean",
+    ],
+    data = ["tests/lean/FPAxiomRegression.lean"],
+    tags = ["no-remote"],
+    deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
+)
+
+_BV_DEPS = [
+    "//Ayxg/QfAbv:Eval",
+    "//Ayxg/QfAbv:JsonCodec",
+]
+
+lean_check_test(
+    name = "bvsdiv_regression_test",
+    check_args = ["tests/lean/BvSDivRegression.lean"],
+    data = ["tests/lean/BvSDivRegression.lean"],
+    tags = ["no-remote"],
+    deps = _BV_DEPS,
+)
+
+lean_check_test(
+    name = "bvsrem_regression_test",
+    check_args = ["tests/lean/BvSRemRegression.lean"],
+    data = [
+        "tests/fixtures/bvsrem.json",
+        "tests/lean/BvSRemRegression.lean",
+    ],
+    tags = ["no-remote"],
+    deps = _BV_DEPS,
+)
+
+lean_check_test(
+    name = "bvsgt_regression_test",
+    check_args = ["tests/lean/BvSGtRegression.lean"],
+    data = [
+        "tests/fixtures/bvsgt_cases.json",
+        "tests/lean/BvSGtRegression.lean",
+    ],
+    tags = ["no-remote"],
+    deps = _BV_DEPS + ["//Ayxg/QfAbv:ExecutableFP"],
+)
+
+lean_check_runner(
+    name = "bvsrem_lean",
+    check_args = ["tests/lean/BvSRemGeneratedCases.lean"],
+    data = ["tests/lean/BvSRemGeneratedCases.lean"],
+    deps = _BV_DEPS,
+)
+
+py_test(
+    name = "bvsrem_cross_language_test",
+    srcs = ["tests/tools/bvsrem_cross_language_pbt.py"],
+    args = [
+        "--lean-runner=$(rlocationpath :bvsrem_lean)",
+        "--fixture=$(rlocationpath :tests/fixtures/bvsrem.json)",
+    ],
+    data = [
+        "tests/fixtures/bvsrem.json",
+        ":bvsrem_lean",
+    ] + select({
+        "@platforms//os:linux": ["@ayxg_native//:libstdc++.so.6"],
+        "//conditions:default": [],
+    }),
+    env = select({
+        "@platforms//os:linux": {"AYXG_LIBSTDCXX_RLOCATION": "$(rlocationpath @ayxg_native//:libstdc++.so.6)"},
+        "//conditions:default": {},
+    }),
+    main = "tests/tools/bvsrem_cross_language_pbt.py",
+    tags = ["no-remote"],
+    deps = [
+        ":z3",
+        "@rules_python//python/runfiles",
     ],
 )

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+import ctypes
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -10,6 +12,15 @@ import random
 import subprocess
 import tempfile
 
+from python.runfiles import runfiles
+
+_RUNFILES = runfiles.Create()
+if location := os.environ.get("AYXG_LIBSTDCXX_RLOCATION"):
+    library = _RUNFILES.Rlocation(location)
+    if library is None:
+        raise RuntimeError("declared Z3 C++ runtime is missing")
+    _LIBSTDCXX = ctypes.CDLL(library, mode=ctypes.RTLD_GLOBAL)
+
 import z3
 
 from ayxg import BVSort, Declaration, QFAbvContext, QFAbvExpr, QFAbvValuation, eval_expr
@@ -17,9 +28,6 @@ from ayxg.expr import TermSort
 from ayxg.z3 import expr_from_z3
 
 
-ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = ROOT / "tests/fixtures/bvsrem.json"
-LEAN_CHECK = ROOT / "tests/lean/BvSRemGeneratedCases.lean"
 SEED = 0xB5E2026
 
 
@@ -89,7 +97,15 @@ def check_python(cases: list[BvSRemCase]) -> None:
 
 
 def main() -> None:
-    fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixture", required=True)
+    parser.add_argument("--lean-runner", required=True)
+    args = parser.parse_args()
+    fixture_path = _RUNFILES.Rlocation(args.fixture)
+    lean_runner = _RUNFILES.Rlocation(args.lean_runner)
+    if fixture_path is None or lean_runner is None:
+        raise RuntimeError("missing Bazel fixture or Lean runner")
+    fixture = json.loads(Path(fixture_path).read_text(encoding="utf-8"))
     if fixture.get("operator") != "bv_srem":
         raise AssertionError("shared fixture operator must be bv_srem")
 
@@ -122,10 +138,9 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="ayxg-bvsrem-pbt-") as temporary:
         cases_path = Path(temporary) / "cases.json"
         cases_path.write_text(json.dumps(payload), encoding="utf-8")
-        env = dict(os.environ, AYXG_BVSREM_PBT_CASES=str(cases_path))
+        env = {**os.environ, **_RUNFILES.EnvVars(), "AYXG_BVSREM_PBT_CASES": str(cases_path)}
         subprocess.run(
-            ["lake", "env", "lean", str(LEAN_CHECK)],
-            cwd=ROOT,
+            [lean_runner],
             env=env,
             check=True,
             timeout=120,
