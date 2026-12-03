@@ -10,9 +10,9 @@ permissions:
   contents: read
 jobs:
   baselines:
-    uses: heartpunk/ifrl/.github/workflows/suite-baselines.yml@main
+    uses: heartpunk/ifrl/.github/workflows/suite-baselines.yml@c9e93c2c7b0ce6cb9f6636eab0287548a927d9aa
     with:
-      baseline-ref: main
+      baseline-ref: c9e93c2c7b0ce6cb9f6636eab0287548a927d9aa
       python-nix-shell: ''
       lean-nix-shell: '.#ci'
       lean-check-lint: true
