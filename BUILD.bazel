@@ -11,7 +11,14 @@ py_library(
 
 filegroup(
     name = "lean_sources",
-    srcs = glob(["Ayxg/**/*.lean"]) + ["Ayxg.lean", "lakefile.lean", "lean-toolchain"],
+    srcs = [
+        "Ayxg.lean",
+        "lakefile.lean",
+        "lean-toolchain",
+        "//Ayxg:sources",
+        "//Ayxg/LTS/QfAbv:sources",
+        "//Ayxg/QfAbv:sources",
+    ],
 )
 
 py_library(
