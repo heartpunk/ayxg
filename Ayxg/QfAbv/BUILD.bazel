@@ -8,6 +8,7 @@ lean_module(
     src = "Ast.lean",
     module_name = "Ayxg.QfAbv.Ast",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -22,6 +23,7 @@ lean_module(
     src = "Env.lean",
     module_name = "Ayxg.QfAbv.Env",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -39,6 +41,7 @@ lean_module(
     src = "Eval.lean",
     module_name = "Ayxg.QfAbv.Eval",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -59,6 +62,7 @@ lean_module(
     src = "FPValue.lean",
     module_name = "Ayxg.QfAbv.FPValue",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -74,6 +78,7 @@ lean_module(
     src = "FloatSMT.lean",
     module_name = "Ayxg.QfAbv.FloatSMT",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -87,6 +92,7 @@ lean_module(
     src = "FpEval.lean",
     module_name = "Ayxg.QfAbv.FpEval",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -104,6 +110,7 @@ lean_module(
     src = "FpTypes.lean",
     module_name = "Ayxg.QfAbv.FpTypes",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -115,6 +122,7 @@ lean_module(
     src = "Step.lean",
     module_name = "Ayxg.QfAbv.Step",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -141,6 +149,7 @@ lean_module(
     src = "Subst.lean",
     module_name = "Ayxg.QfAbv.Subst",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -162,6 +171,7 @@ lean_module(
     src = "SymbolicLabel.lean",
     module_name = "Ayxg.QfAbv.SymbolicLabel",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -185,6 +195,7 @@ lean_module(
     src = "Update.lean",
     module_name = "Ayxg.QfAbv.Update",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",

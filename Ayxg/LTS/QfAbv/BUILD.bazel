@@ -8,6 +8,7 @@ lean_module(
     src = "SymbolicStep.lean",
     module_name = "Ayxg.LTS.QfAbv.SymbolicStep",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -37,6 +38,7 @@ lean_module(
     src = "SymbolicTransition.lean",
     module_name = "Ayxg.LTS.QfAbv.SymbolicTransition",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -61,6 +63,7 @@ lean_module(
     src = "SymbolicTransitionSystem.lean",
     module_name = "Ayxg.LTS.QfAbv.SymbolicTransitionSystem",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",

@@ -59,12 +59,39 @@ jobs:
             lake env lean tests/lean/BvSRemRegression.lean
             lake env lean tests/lean/BvSGtRegression.lean
           '
-      - name: Run Bazel checks with the IFRL Angr environment
+      - name: Check out the pinned IFRL BuildBuddy profile
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: heartpunk/ifrl
+          ref: 54a0dfd7499eb03e21ae3bcad96cac774290c0e7
+          path: .ifrl-ci
+          sparse-checkout: bazel/buildbuddy.bazelrc
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Run Bazel checks with the IFRL worker
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+          TRUSTED_BUILD: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          IFRL_BUILDBUDDY_IMAGE: ghcr.io/heartpunk/ifrl-buildbuddy-worker@sha256:5e8c35447874a7736ac3d60631fd9ec8a207df471e734f90d7035112f7c76176
         run: |
-          nix develop --profile "$RUNNER_TEMP/fleet-roots/default" --no-write-lock-file --command bash -euo pipefail -c '
-            bazel build //...
-            bazel test //... --test_output=errors
-          '
+          startup_flags=()
+          build_flags=()
+          if [[ "$TRUSTED_BUILD" == true ]]; then
+            : "${BUILDBUDDY_API_KEY:?Set the AYXG BUILDBUDDY_API_KEY Actions secret}"
+            umask 077
+            auth_rc=$(mktemp "$RUNNER_TEMP/buildbuddy.XXXXXX")
+            trap 'rm -f "$auth_rc"' EXIT
+            printf 'build:buildbuddy --remote_header=x-buildbuddy-api-key=%s\nbuild:buildbuddy --bes_header=x-buildbuddy-api-key=%s\n' \
+              "$BUILDBUDDY_API_KEY" "$BUILDBUDDY_API_KEY" > "$auth_rc"
+            startup_flags+=(--bazelrc="$PWD/.ifrl-ci/bazel/buildbuddy.bazelrc" --bazelrc="$auth_rc")
+            build_flags+=(--config=buildbuddy
+              "--remote_default_exec_properties=container-image=docker://$IFRL_BUILDBUDDY_IMAGE")
+          fi
+          unset BUILDBUDDY_API_KEY
+          nix develop --profile "$RUNNER_TEMP/fleet-roots/default" --no-write-lock-file --command \
+            bazel "${startup_flags[@]}" test "${build_flags[@]}" //... --test_output=errors
+          nix develop --no-write-lock-file --command \
+            bazel "${startup_flags[@]}" build "${build_flags[@]}" --remote_download_outputs=minimal //...
       - name: Publish Nix closures
         if: github.repository == 'heartpunk/ayxg' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ATTIC_CI_ENABLED == 'true'
         uses: heartpunk/ifrl/.github/actions/fleet-cache-publish@0dbf02f40af9651f339b0f862fbfb8807d810943
