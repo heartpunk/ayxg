@@ -18,16 +18,17 @@ def _collect(target, ctx):
     if LeanModuleInfo in target:
         info = target[LeanModuleInfo]
         stem = info.name.replace(".", "/")
+        source = getattr(ctx.rule.file, "src", None)
+        priority = 1 if source != None else 0
         files = target[DefaultInfo].files.to_list() + [info.olean, info.server, info.ir, info.ir_sig]
         artifact_stem = info.olean.path[:-len(".olean")]
         for file in files:
             if file != None and file.path.startswith(artifact_stem):
                 suffix = file.path[len(artifact_stem):]
                 if suffix in _ARTIFACT_SUFFIXES:
-                    entries.append(("imports/" + stem + suffix, file))
-        source = getattr(ctx.rule.file, "src", None)
+                    entries.append(("imports/" + stem + suffix, file, priority))
         if source != None and info.name.startswith("Ayxg."):
-            entries.append(("sources/" + stem + ".lean", source))
+            entries.append(("sources/" + stem + ".lean", source, priority))
     return [_LeanRunfiles(entries = depset(entries, transitive = transitive))]
 
 _runtime_aspect = aspect(implementation = _collect, attr_aspects = ["deps", "srcs"])
@@ -39,11 +40,15 @@ def _runfile_path(ctx, file):
 
 def _launcher(ctx):
     files = {}
+    priorities = {}
     for dep in ctx.attr.deps:
-        for path, file in dep[_LeanRunfiles].entries.to_list():
-            if path in files and files[path] != file:
-                fail("Multiple Lean modules supply " + path)
-            files[path] = file
+        for path, file, priority in dep[_LeanRunfiles].entries.to_list():
+            current = priorities.get(path, -1)
+            if priority == current and files[path] != file:
+                fail("Multiple Lean artifacts supply {}: {} and {}".format(path, files[path].path, file.path))
+            if priority > current:
+                files[path] = file
+                priorities[path] = priority
     for file in ctx.files._cache:
         relative = file.path.split("/lib/", 1)[1].split("/", 1)[1]
         path = "imports/" + relative
