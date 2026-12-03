@@ -1,5 +1,7 @@
+load("//:ifrl_lean_imports.bzl", "IFRL_IMPORTS_1", "IFRL_IMPORTS_2", "IFRL_LEGACY_IMPORTS")
 # Module graph from RewindVM run 03f9e21a483fa8da.
 
+load("//tools:lean_legacy.bzl", "lean_legacy_module")
 load("@ifrl//bazel/lean:defs.bzl", "lean_module")
 
 lean_module(
@@ -7,6 +9,7 @@ lean_module(
     src = "Ast.lean",
     module_name = "Ayxg.QfAbv.Ast",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -21,12 +24,13 @@ lean_module(
     src = "Env.lean",
     module_name = "Ayxg.QfAbv.Env",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_1 + [
         ":Ast",
         ":FPValue",
         ":FpTypes",
@@ -38,12 +42,13 @@ lean_module(
     src = "Eval.lean",
     module_name = "Ayxg.QfAbv.Eval",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":FPValue",
@@ -58,12 +63,13 @@ lean_module(
     src = "FPValue.lean",
     module_name = "Ayxg.QfAbv.FPValue",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_1 + [
         ":FpTypes",
     ],
 )
@@ -73,11 +79,13 @@ lean_module(
     src = "FloatSMT.lean",
     module_name = "Ayxg.QfAbv.FloatSMT",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
+    deps = IFRL_IMPORTS_2,
 )
 
 lean_module(
@@ -85,12 +93,13 @@ lean_module(
     src = "FpEval.lean",
     module_name = "Ayxg.QfAbv.FpEval",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":FPValue",
         ":FloatSMT",
         ":FpTypes",
@@ -102,6 +111,7 @@ lean_module(
     src = "FpTypes.lean",
     module_name = "Ayxg.QfAbv.FpTypes",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -113,12 +123,13 @@ lean_module(
     src = "Step.lean",
     module_name = "Ayxg.QfAbv.Step",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         "//Ayxg:LTS",
         "//Ayxg:STS",
         ":Ast",
@@ -139,12 +150,13 @@ lean_module(
     src = "Subst.lean",
     module_name = "Ayxg.QfAbv.Subst",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":Eval",
@@ -160,12 +172,13 @@ lean_module(
     src = "SymbolicLabel.lean",
     module_name = "Ayxg.QfAbv.SymbolicLabel",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":Eval",
@@ -183,12 +196,13 @@ lean_module(
     src = "Update.lean",
     module_name = "Ayxg.QfAbv.Update",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
     ],
     external = True,
-    deps = [
+    deps = IFRL_IMPORTS_2 + [
         ":Ast",
         ":Env",
         ":Eval",
@@ -201,3 +215,83 @@ lean_module(
 )
 
 filegroup(name = "sources", srcs = glob(["**/*.lean"]), visibility = ["//:__pkg__"])
+
+# Additional module actions from the full native AYXG compiler setups.
+lean_module(
+    name = "ByteMemory",
+    src = "ByteMemory.lean",
+    module_name = "Ayxg.QfAbv.ByteMemory",
+    package_name = "ayxg",
+    worker = True,
+    options = {"weak.linter.concreteInstances": False},
+    external = True,
+    visibility = ["//visibility:public"],
+    deps = IFRL_IMPORTS_2 + [
+        "//Ayxg/QfAbv:Ast",
+        "//Ayxg/QfAbv:Env",
+        "//Ayxg/QfAbv:Eval",
+        "//Ayxg/QfAbv:FPValue",
+        "//Ayxg/QfAbv:FloatSMT",
+        "//Ayxg/QfAbv:FpEval",
+        "//Ayxg/QfAbv:FpTypes",
+    ],
+)
+
+lean_legacy_module(
+    name = "ExecutableFP",
+    src = "ExecutableFP.lean",
+    module_name = "Ayxg.QfAbv.ExecutableFP",
+    visibility = ["//visibility:public"],
+    deps = IFRL_LEGACY_IMPORTS + [
+        "//Ayxg/QfAbv:FPValue",
+        "//Ayxg/QfAbv:FloatSMT",
+        "//Ayxg/QfAbv:FpEval",
+        "//Ayxg/QfAbv:FpTypes",
+    ],
+)
+
+lean_legacy_module(
+    name = "FloatSMTTests",
+    src = "FloatSMTTests.lean",
+    module_name = "Ayxg.QfAbv.FloatSMTTests",
+    visibility = ["//visibility:public"],
+    deps = IFRL_LEGACY_IMPORTS + [
+        "//Ayxg/QfAbv:FloatSMT",
+    ],
+)
+
+lean_module(
+    name = "JsonCodec",
+    src = "JsonCodec.lean",
+    module_name = "Ayxg.QfAbv.JsonCodec",
+    package_name = "ayxg",
+    worker = True,
+    options = {"weak.linter.concreteInstances": False},
+    visibility = ["//visibility:public"],
+    deps = [
+        "//Ayxg/QfAbv:Ast",
+        "//Ayxg/QfAbv:FpTypes",
+    ],
+)
+
+lean_module(
+    name = "LetChain",
+    src = "LetChain.lean",
+    module_name = "Ayxg.QfAbv.LetChain",
+    package_name = "ayxg",
+    worker = True,
+    options = {"weak.linter.concreteInstances": False},
+    external = True,
+    visibility = ["//visibility:public"],
+    deps = IFRL_IMPORTS_2 + [
+        "//Ayxg/QfAbv:Ast",
+        "//Ayxg/QfAbv:Env",
+        "//Ayxg/QfAbv:Eval",
+        "//Ayxg/QfAbv:FPValue",
+        "//Ayxg/QfAbv:FloatSMT",
+        "//Ayxg/QfAbv:FpEval",
+        "//Ayxg/QfAbv:FpTypes",
+        "//Ayxg/QfAbv:Subst",
+        "//Ayxg/QfAbv:Update",
+    ],
+)

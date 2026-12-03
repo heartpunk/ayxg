@@ -7,17 +7,17 @@ from ayxg.codec import loads, typed_expr_roots_dag
 from ayxg.eval import eval_expr
 from ayxg.qfabv import QFAbvExpr, QFAbvContext, QFAbvValuation, decode_sort
 from ayxg.fp import RoundingMode
-from differential_expr import LeanOracle, OPS, cases
+from differential_expr import LeanOracle, OPS, cases, test_artifacts
 from differential_fp import OPS as FP_OPS, expression
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--bridge-project', type=Path, required=True)
-    parser.add_argument('--artifacts', type=Path, required=True)
+    parser.add_argument('--bridge-runner', type=Path, required=True)
+    parser.add_argument('--artifacts', type=Path, default=test_artifacts(".differential"))
     args = parser.parse_args()
     args.artifacts.mkdir(parents=True, exist_ok=True)
-    oracle = LeanOracle(args.bridge_project, args.artifacts)
+    oracle = LeanOracle(args.bridge_runner, args.artifacts)
     counts = {}
 
     def roundtrip(node, context):

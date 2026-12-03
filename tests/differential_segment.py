@@ -11,7 +11,7 @@ from ayxg import (Adapter, Declaration, QFAbvAdapter, QFAbvContext, QFAbvStep, Q
                   QFAbvValuation, Segment, SegmentDAG, SegmentNode, STS,
                   TypedExpr, TermSort, eval_adapter, eval_step)
 from ayxg.substitution import substitute_exprs
-from differential_expr import LeanOracle
+from differential_expr import LeanOracle, test_artifacts
 from differential_transition import transition_cases, wrap, step_data, values_data, state_result
 
 
@@ -211,12 +211,12 @@ def explicit_cases():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--bridge-project",type=Path,required=True)
+    parser.add_argument("--bridge-runner",type=Path,required=True)
     parser.add_argument("--examples",type=int,default=100)
-    parser.add_argument("--artifacts",type=Path,required=True)
+    parser.add_argument("--artifacts",type=Path,default=test_artifacts(".differential"))
     args = parser.parse_args()
     args.artifacts.mkdir(parents=True,exist_ok=True)
-    oracle = LeanOracle(args.bridge_project,args.artifacts)
+    oracle = LeanOracle(args.bridge_runner,args.artifacts)
     counts,coverage,failures = Counter(),Counter(),[]
     try:
         for case,known in explicit_cases():

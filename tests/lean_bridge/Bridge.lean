@@ -1,8 +1,7 @@
-import Bridge.Examples
-import LeanPy
+import Lean
 import Ayxg.QfAbv.Step
 import Ayxg.QfAbv.JsonCodec
-open LeanPy Lean Ayxg.QfAbv
+open Lean Ayxg.QfAbv
 namespace Bridge
 
 /-- Test-only, explicitly chosen interpretation: canonical NaN bits, zero for
@@ -171,9 +170,19 @@ def request (j : Json) : Except String Json := do
   let .mk s e := expression
   result s (Eval.eval env e)
 end Bridge
-@[python "py_eval_json"]
 def evalJson (input : String) : String :=
   match Json.parse input >>= Bridge.request with
   | .ok output => output.compress
   | .error e => (Json.mkObj [("error", toJson e)]).compress
-#export_python_registry "Bridge"
+
+/-- Serve the differential harness over newline-delimited JSON. -/
+def main : IO Unit := do
+  let input ← IO.getStdin
+  let output ← IO.getStdout
+  output.putStrLn "ready"
+  output.flush
+  repeat
+    let line ← input.getLine
+    if line.isEmpty then break
+    output.putStrLn (evalJson line.trimAscii.toString)
+    output.flush

@@ -7,6 +7,7 @@ lean_module(
     src = "LTS.lean",
     module_name = "Ayxg.LTS",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",
@@ -18,6 +19,7 @@ lean_module(
     src = "STS.lean",
     module_name = "Ayxg.STS",
     package_name = "ayxg",
+    worker = True,
     options = {"weak.linter.concreteInstances": False},
     visibility = [
         "//visibility:public",

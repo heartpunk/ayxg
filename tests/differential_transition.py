@@ -14,7 +14,7 @@ from ayxg import (Declaration, QFAbvAdapter, QFAbvContext, QFAbvExpr,
                   QFAbvUpdate, QFAbvValuation, TermSort, TypedExpr,
                   eval_adapter, eval_update)
 from ayxg.qfabv import ArraySort, BoolSort, QFAbvArrayValue, decode_sort
-from differential_expr import BV_OPS, CMP_OPS, LeanOracle, normalized, numbers
+from differential_expr import BV_OPS, CMP_OPS, LeanOracle, normalized, numbers, test_artifacts
 
 
 def wrap(context, node):
@@ -245,12 +245,12 @@ def check(case, oracle, artifacts, lane, counts, coverage, expected=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--bridge-project",type=Path,required=True)
+    parser.add_argument("--bridge-runner",type=Path,required=True)
     parser.add_argument("--examples",type=int,default=200)
-    parser.add_argument("--artifacts",type=Path,default=Path(".transition-differential"))
+    parser.add_argument("--artifacts",type=Path,default=test_artifacts(".transition-differential"))
     args = parser.parse_args()
     args.artifacts.mkdir(parents=True,exist_ok=True)
-    oracle = LeanOracle(args.bridge_project,args.artifacts)
+    oracle = LeanOracle(args.bridge_runner,args.artifacts)
     counts = Counter()
     coverage = Counter()
     failures = []

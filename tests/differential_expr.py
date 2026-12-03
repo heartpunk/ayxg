@@ -1,7 +1,6 @@
 """Hypothesis differential checks against actual Lean AYXG expression evaluation.
 
-Usage: python tests/differential_expr.py --bridge-project /tmp/ayxg-bridge
-The bridge is built once, then called in-process through the actual lean.py FFI.
+Run with `bazel test //:differential_expr_test` or pass the Bazel bridge runner.
 """
 from __future__ import annotations
 
@@ -9,15 +8,14 @@ import argparse
 from collections import Counter
 from dataclasses import dataclass
 import json
+import os
 import subprocess
-import sys
 import select
 from pathlib import Path
 from typing import Any
 
 from hypothesis import given, settings, strategies as st
 from hypothesis.database import DirectoryBasedExampleDatabase
-from lean_py import LeanLibrary
 
 from ayxg import Declaration, QFAbvArrayValue, QFAbvContext, QFAbvExpr, QFAbvValuation, TermSort, TypedExpr, eval_expr
 from ayxg.qfabv import ArraySort, Value, decode_sort
@@ -195,10 +193,14 @@ def boundary_cases():
                 yield Case(context, state, TypedExpr.select(stored, TypedExpr.bv_lit(2, read_index)))
 
 
+def test_artifacts(default: str) -> Path:
+    return Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR", default))
+
+
 class LeanOracle:
-    """One persistent FFI process; isolate native aborts so Hypothesis can shrink."""
-    def __init__(self, project: Path, artifacts: Path):
-        self.project = project
+    """Run one persistent Lean process so Hypothesis can shrink evaluation failures."""
+    def __init__(self, runner: Path, artifacts: Path):
+        self.runner = runner.absolute()
         self.artifacts = artifacts
         self.process = None
         self.stderr = (artifacts / "lean-worker-stderr.log").open("a")
@@ -206,8 +208,18 @@ class LeanOracle:
     def evaluate(self, request):
         if self.process is None or self.process.poll() is not None:
             self.process = subprocess.Popen(
-                [sys.executable, __file__, "--bridge-project", str(self.project), "--worker"],
+                [str(self.runner)],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr, text=True)
+            # Loading and elaborating the bridge can take longer than evaluating a request.
+            if not select.select([self.process.stdout], [], [], 120)[0]:
+                self.process.kill()
+                self.process.wait()
+                return {"error": "Lean startup timeout (120s)"}
+            ready = self.process.stdout.readline().strip()
+            if ready != "ready":
+                self.process.kill()
+                self.process.wait()
+                return {"error": "Lean bridge did not become ready", "output": ready}
         process = self.process
         try:
             process.stdin.write(json.dumps(request) + "\n")
@@ -219,14 +231,14 @@ class LeanOracle:
             line = process.stdout.readline()
             if not line:
                 process.wait()
-                return {"error": "Lean FFI process exited", "exitcode": process.returncode}
+                return {"error": "Lean process exited", "exitcode": process.returncode}
             try:
                 return json.loads(line)
             except json.JSONDecodeError:
                 return {"error": "invalid Lean output", "output": line}
         except BrokenPipeError:
             process.wait()
-            return {"error": "Lean FFI process exited", "exitcode": process.returncode}
+            return {"error": "Lean process exited", "exitcode": process.returncode}
 
     def close(self):
         if self.process is not None and self.process.poll() is None:
@@ -237,18 +249,12 @@ class LeanOracle:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--bridge-project", type=Path, required=True)
+    parser.add_argument("--bridge-runner", type=Path, required=True)
     parser.add_argument("--examples", type=int, default=200)
-    parser.add_argument("--artifacts", type=Path, default=Path(".differential"))
-    parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--artifacts", type=Path, default=test_artifacts(".differential"))
     args = parser.parse_args()
     args.artifacts.mkdir(parents=True, exist_ok=True)
-    if args.worker:
-        library = LeanLibrary.from_lake(str(args.bridge_project.resolve()), "Bridge", build=False)
-        for line in sys.stdin:
-            print(library.evalJson(line.strip()), flush=True)
-        return
-    oracle = LeanOracle(args.bridge_project, args.artifacts)
+    oracle = LeanOracle(args.bridge_runner, args.artifacts)
     boundary_count = 0
     for case in boundary_cases():
         request = case.request()
