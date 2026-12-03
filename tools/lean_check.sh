@@ -21,10 +21,12 @@ if [[ -n '%{script}' ]]; then
   "$lean" --run "$runfiles/%{script}" %{arguments} "$@"
 elif [[ '%{audit}' == 1 ]]; then
   "$lean" %{arguments} "$@" | tee "$scratch/audit.log"
-  if grep -qw sorryAx "$scratch/audit.log"; then
-    echo 'Proof audit found sorryAx' >&2
-    exit 1
-  fi
+  while IFS= read -r line; do
+    if [[ "$line" =~ (^|[^[:alnum:]_])sorryAx([^[:alnum:]_]|$) ]]; then
+      echo 'Proof audit found sorryAx' >&2
+      exit 1
+    fi
+  done < "$scratch/audit.log"
 else
   "$lean" %{arguments} "$@"
 fi
