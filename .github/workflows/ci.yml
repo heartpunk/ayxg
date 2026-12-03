@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: heartpunk/ifrl
-          ref: 54a0dfd7499eb03e21ae3bcad96cac774290c0e7
+          ref: 7ceb97ee2c9f639d6f85d23915a9b17f0e47d47f
           path: .ifrl-ci
           sparse-checkout: bazel/buildbuddy.bazelrc
           sparse-checkout-cone-mode: false
