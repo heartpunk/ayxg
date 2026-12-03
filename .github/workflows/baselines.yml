@@ -14,4 +14,4 @@ jobs:
     with:
       baseline-ref: main
       python-nix-shell: ''
-      lean-nix-shell: '.#ci'
+      lean-nix-shell: '.#lean-ci-result'

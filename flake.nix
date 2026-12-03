@@ -25,6 +25,7 @@
             IFRL_ANGR_ENVIRONMENT = "${ifrl.packages.${system}.angr-python}";
           });
           ci = pkgs.mkShell projectShell;
+          lean-ci-result = pkgs.mkShellNoCC { packages = [ pkgs.python312 ]; };
         });
     };
 }
