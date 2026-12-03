@@ -14,6 +14,9 @@ concurrency:
 
 jobs:
   checks:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -29,18 +32,14 @@ jobs:
         with:
           name: ayxg
           extraPullNames: ifrl
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - name: Require Cachix write token for repository builds
-        if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
-        env:
-          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-        run: |
-          if [[ -z "$CACHIX_AUTH_TOKEN" ]]; then
-            echo '::error::CACHIX_AUTH_TOKEN is required to publish the AYXG cache.'
-            exit 1
-          fi
+          skipPush: true
+      - name: Enable fleet cache reads
+        if: github.repository == 'heartpunk/ayxg' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ATTIC_CI_ENABLED == 'true'
+        uses: heartpunk/ifrl/.github/actions/fleet-cache-read@0dbf02f40af9651f339b0f862fbfb8807d810943
+        with:
+          client-id: ${{ vars.ATTIC_TS_CLIENT_ID }}
+          audience: ${{ vars.ATTIC_TS_AUDIENCE }}
+          public-key: ${{ vars.ATTIC_PUBLIC_KEY }}
       - name: Use HTTPS for public GitHub flake inputs
         run: |
           git config --global --add url.https://github.com/.insteadOf ssh://git@github.com/
@@ -49,7 +48,8 @@ jobs:
         run: nix flake check --no-write-lock-file
       - name: Run Python and Lean checks in the CI flake environment
         run: |
-          nix develop .#ci --no-write-lock-file --command bash -euo pipefail -c '
+          mkdir -p "$RUNNER_TEMP/fleet-roots"
+          nix develop .#ci --profile "$RUNNER_TEMP/fleet-roots/ci" --no-write-lock-file --command bash -euo pipefail -c '
             PYTHONPATH=python python -m pytest -p no:cacheprovider -q tests/unit
             lake exe cache get
             lake build Ayxg
@@ -61,7 +61,15 @@ jobs:
           '
       - name: Run Bazel checks with the IFRL Angr environment
         run: |
-          nix develop --no-write-lock-file --command bash -euo pipefail -c '
+          nix develop --profile "$RUNNER_TEMP/fleet-roots/default" --no-write-lock-file --command bash -euo pipefail -c '
             bazel build //...
             bazel test //... --test_output=errors
           '
+      - name: Publish Nix closures
+        if: github.repository == 'heartpunk/ayxg' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ATTIC_CI_ENABLED == 'true'
+        uses: heartpunk/ifrl/.github/actions/fleet-cache-publish@0dbf02f40af9651f339b0f862fbfb8807d810943
+        with:
+          roots-directory: ${{ runner.temp }}/fleet-roots
+          attic-token: ${{ secrets.ATTIC_PUSH_TOKEN }}
+          cachix-name: ayxg
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
