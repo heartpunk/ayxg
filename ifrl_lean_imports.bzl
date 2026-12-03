@@ -347,3 +347,32 @@ IFRL_IMPORTS_2 = [
     "@ifrl_floatlib//FloatLib/Tactic:IEEENames",
     "@ifrl_floatlib//FloatLib/Util:Declaration",
 ]
+
+# The legacy modules additionally import the private FloatLib implementations.
+IFRL_LEGACY_IMPORTS = IFRL_IMPORTS_2 + [
+    "@ifrl_floatlib//FloatLib/Floats/Formats/BinaryInterchange/Model/Packing:Bounds",
+    "@ifrl_floatlib//FloatLib/Floats/Formats/BinaryInterchange/Model/Packing:Special",
+    "@ifrl_floatlib//FloatLib/Floats/Formats/BinaryInterchange/Model:RealSemantics",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/CheckedSqrt:Compiler",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/CheckedSqrt:Proof",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Core/Proof:Rounding",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Core/Proof:UInt128",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Core/Proof:Word",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Core:Proof",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Difference:Proof",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/IntegerSquareRoot:Compiler",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/IntegerSquareRoot:Proof",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/LimbRound/Proof:Arithmetic",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/LimbRound/Proof:UInt128",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/LimbRound/Proof:UInt256",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/LimbRound:Proof",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Product:Proof",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Quotient:Compiler",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/Quotient:Proof",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/RestoringSqrt:Compiler",
+    "@ifrl_floatlib//FloatLib/Kernels/FixedWord/RestoringSqrt:Proof",
+    "@ifrl_floatlib//FloatLib/Numerics/Exact/Dyadic/Arithmetic:Proof",
+    "@ifrl_floatlib//FloatLib/Numerics/Exact/Dyadic:Real",
+    "@ifrl_floatlib//FloatLib/Numerics/ShiftRightJam:Proof",
+    "@ifrl_floatlib//FloatLib/Numerics:Bitwise",
+]

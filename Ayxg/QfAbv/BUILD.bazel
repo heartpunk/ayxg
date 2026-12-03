@@ -1,6 +1,7 @@
-load("//:ifrl_lean_imports.bzl", "IFRL_IMPORTS_1", "IFRL_IMPORTS_2")
+load("//:ifrl_lean_imports.bzl", "IFRL_IMPORTS_1", "IFRL_IMPORTS_2", "IFRL_LEGACY_IMPORTS")
 # Module graph from RewindVM run 03f9e21a483fa8da.
 
+load("//tools:lean_legacy.bzl", "lean_legacy_module")
 load("@ifrl//bazel/lean:defs.bzl", "lean_module")
 
 lean_module(
@@ -214,3 +215,83 @@ lean_module(
 )
 
 filegroup(name = "sources", srcs = glob(["**/*.lean"]), visibility = ["//:__pkg__"])
+
+# Additional module actions from the full native AYXG compiler setups.
+lean_module(
+    name = "ByteMemory",
+    src = "ByteMemory.lean",
+    module_name = "Ayxg.QfAbv.ByteMemory",
+    package_name = "ayxg",
+    worker = True,
+    options = {"weak.linter.concreteInstances": False},
+    external = True,
+    visibility = ["//visibility:public"],
+    deps = IFRL_IMPORTS_2 + [
+        "//Ayxg/QfAbv:Ast",
+        "//Ayxg/QfAbv:Env",
+        "//Ayxg/QfAbv:Eval",
+        "//Ayxg/QfAbv:FPValue",
+        "//Ayxg/QfAbv:FloatSMT",
+        "//Ayxg/QfAbv:FpEval",
+        "//Ayxg/QfAbv:FpTypes",
+    ],
+)
+
+lean_legacy_module(
+    name = "ExecutableFP",
+    src = "ExecutableFP.lean",
+    module_name = "Ayxg.QfAbv.ExecutableFP",
+    visibility = ["//visibility:public"],
+    deps = IFRL_LEGACY_IMPORTS + [
+        "//Ayxg/QfAbv:FPValue",
+        "//Ayxg/QfAbv:FloatSMT",
+        "//Ayxg/QfAbv:FpEval",
+        "//Ayxg/QfAbv:FpTypes",
+    ],
+)
+
+lean_legacy_module(
+    name = "FloatSMTTests",
+    src = "FloatSMTTests.lean",
+    module_name = "Ayxg.QfAbv.FloatSMTTests",
+    visibility = ["//visibility:public"],
+    deps = IFRL_LEGACY_IMPORTS + [
+        "//Ayxg/QfAbv:FloatSMT",
+    ],
+)
+
+lean_module(
+    name = "JsonCodec",
+    src = "JsonCodec.lean",
+    module_name = "Ayxg.QfAbv.JsonCodec",
+    package_name = "ayxg",
+    worker = True,
+    options = {"weak.linter.concreteInstances": False},
+    visibility = ["//visibility:public"],
+    deps = [
+        "//Ayxg/QfAbv:Ast",
+        "//Ayxg/QfAbv:FpTypes",
+    ],
+)
+
+lean_module(
+    name = "LetChain",
+    src = "LetChain.lean",
+    module_name = "Ayxg.QfAbv.LetChain",
+    package_name = "ayxg",
+    worker = True,
+    options = {"weak.linter.concreteInstances": False},
+    external = True,
+    visibility = ["//visibility:public"],
+    deps = IFRL_IMPORTS_2 + [
+        "//Ayxg/QfAbv:Ast",
+        "//Ayxg/QfAbv:Env",
+        "//Ayxg/QfAbv:Eval",
+        "//Ayxg/QfAbv:FPValue",
+        "//Ayxg/QfAbv:FloatSMT",
+        "//Ayxg/QfAbv:FpEval",
+        "//Ayxg/QfAbv:FpTypes",
+        "//Ayxg/QfAbv:Subst",
+        "//Ayxg/QfAbv:Update",
+    ],
+)

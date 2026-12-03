@@ -43,7 +43,7 @@ native = use_extension("//tools:native.bzl", "native")
 use_repo(native, "ayxg_native")
 
 lean = use_extension("@ifrl//bazel/lean:repositories.bzl", "lean_repositories")
-use_repo(lean, "ifrl_aesop")
+use_repo(lean, "ifrl_aesop", "ifrl_lean_artifacts", "ifrl_lean_tools")
 
 floatlib = use_extension("@ifrl//bazel/lean:repositories.bzl", "floatlib_module")
 use_repo(floatlib, "ifrl_floatlib")
