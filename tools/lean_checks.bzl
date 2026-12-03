@@ -68,7 +68,6 @@ def _launcher(ctx):
             "%{lean}": LEAN,
             "%{manifest}": _runfile_path(ctx, manifest),
             "%{script}": _runfile_path(ctx, ctx.file.src) if ctx.file.src else "",
-            "%{program}": _runfile_path(ctx, ctx.file.program) if ctx.file.program else "",
             "%{arguments}": " ".join(["'" + arg.replace("'", "'\\''") + "'" for arg in ctx.attr.check_args]),
             "%{audit}": "1" if ctx.attr.forbid_sorry_axiom else "0",
         },
@@ -76,13 +75,12 @@ def _launcher(ctx):
     )
     return [DefaultInfo(
         executable = script,
-        runfiles = ctx.runfiles(files = files.values() + ctx.files.data + ctx.files.src + ctx.files.program + [manifest]),
+        runfiles = ctx.runfiles(files = files.values() + ctx.files.data + ctx.files.src + [manifest]),
     )]
 
 _attrs = {
     "deps": attr.label_list(aspects = [_runtime_aspect]),
     "src": attr.label(allow_single_file = [".lean"]),
-    "program": attr.label(allow_single_file = [".sh"]),
     "data": attr.label_list(allow_files = True),
     "check_args": attr.string_list(),
     "forbid_sorry_axiom": attr.bool(),

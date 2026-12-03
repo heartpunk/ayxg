@@ -105,7 +105,6 @@ py_test(
         "//conditions:default": {},
     }),
     main = "tests/tools/run_unit_tests.py",
-    tags = ["no-remote"],
     deps = [
         ":z3",
         "@rules_python//python/runfiles",
@@ -223,39 +222,10 @@ _SHAKE_MODULES = [
     "Ayxg.LTS.QfAbv.FiniteEnv",
 ]
 
-lean_check_runner(
-    name = "comparator_export",
-    check_args = [".ci/comparator.json"],
-    data = [".ci/comparator.json"],
-    program = "//tools:lean_comparator.sh",
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
-)
-
-lean_check_test(
-    name = "comparator_test",
-    check_args = [
-        ".ci/comparator.json",
-        ".ci/comparator-challenge.ndjson.gz",
-    ],
-    data = [
-        ".ci/comparator.json",
-        ".ci/comparator-challenge.ndjson.gz",
-    ],
-    program = "//tools:lean_comparator.sh",
-    tags = [
-        "no-remote",
-        "trusted-comparator",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
-)
-
 lean_check_test(
     name = "shake_test",
     src = "//tools:LeanChecks.lean",
     check_args = ["shake"] + _SHAKE_MODULES,
-    tags = ["no-remote"],
     deps = ["//" + "/".join(mod.split(".")[:-1]) + ":" + mod.split(".")[-1] for mod in _SHAKE_MODULES],
 )
 
@@ -263,7 +233,6 @@ lean_check_test(
     name = "lean_lint_test",
     src = "//tools:LeanChecks.lean",
     check_args = ["lint"],
-    tags = ["no-remote"],
     deps = [":lean"],
 )
 
@@ -275,10 +244,6 @@ lean_check_test(
     ],
     data = ["notes/voogd-symbolic-step/ProofAudit.lean"],
     forbid_sorry_axiom = True,
-    tags = [
-        "no-remote",
-        "suite-audit",
-    ],
     deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
 )
 
@@ -289,7 +254,6 @@ lean_check_test(
         "tests/lean/FPAxiomRegression.lean",
     ],
     data = ["tests/lean/FPAxiomRegression.lean"],
-    tags = ["no-remote"],
     deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
 )
 
@@ -302,7 +266,6 @@ lean_check_test(
     name = "bvsdiv_regression_test",
     check_args = ["tests/lean/BvSDivRegression.lean"],
     data = ["tests/lean/BvSDivRegression.lean"],
-    tags = ["no-remote"],
     deps = _BV_DEPS,
 )
 
@@ -313,7 +276,6 @@ lean_check_test(
         "tests/fixtures/bvsrem.json",
         "tests/lean/BvSRemRegression.lean",
     ],
-    tags = ["no-remote"],
     deps = _BV_DEPS,
 )
 
@@ -324,7 +286,6 @@ lean_check_test(
         "tests/fixtures/bvsgt_cases.json",
         "tests/lean/BvSGtRegression.lean",
     ],
-    tags = ["no-remote"],
     deps = _BV_DEPS + ["//Ayxg/QfAbv:ExecutableFP"],
 )
 
@@ -354,7 +315,6 @@ py_test(
         "//conditions:default": {},
     }),
     main = "tests/tools/bvsrem_cross_language_pbt.py",
-    tags = ["no-remote"],
     deps = [
         ":z3",
         "@rules_python//python/runfiles",

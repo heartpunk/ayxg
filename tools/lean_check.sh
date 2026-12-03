@@ -17,9 +17,7 @@ export LEAN_ABORT_ON_PANIC=1
 lean='%{lean}'
 export PATH="${lean%/*}:$PATH"
 cd "$runfiles/${TEST_WORKSPACE:-_main}"
-if [[ -n '%{program}' ]]; then
-  bash "$runfiles/%{program}" "$lean" "$scratch" %{arguments} "$@"
-elif [[ -n '%{script}' ]]; then
+if [[ -n '%{script}' ]]; then
   "$lean" --run "$runfiles/%{script}" %{arguments} "$@"
 elif [[ '%{audit}' == 1 ]]; then
   "$lean" %{arguments} "$@" | tee "$scratch/audit.log"

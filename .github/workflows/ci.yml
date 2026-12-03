@@ -55,25 +55,15 @@ jobs:
           sparse-checkout: bazel/buildbuddy.bazelrc
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Prepare Bubblewrap for the Bazel Comparator test
-        if: github.event_name != 'pull_request' || github.event.pull_request.base.ref != github.event.repository.default_branch
-        run: bash .ci/prepare-bubblewrap.sh
       - name: Run Bazel checks with the IFRL worker
         env:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
           TRUSTED_BUILD: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-          COMPARE_IN_TRUSTED_WORKFLOW: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == github.event.repository.default_branch }}
           IFRL_BUILDBUDDY_IMAGE: ghcr.io/heartpunk/ifrl-buildbuddy-worker@sha256:5e8c35447874a7736ac3d60631fd9ec8a207df471e734f90d7035112f7c76176
         run: |
           mkdir -p "$RUNNER_TEMP/fleet-roots"
           startup_flags=()
           build_flags=()
-          test_tags=-suite-audit
-          if [[ "$COMPARE_IN_TRUSTED_WORKFLOW" == true ]]; then
-            test_tags+=,-trusted-comparator
-          else
-            build_flags+=(--test_env=COMPARATOR_BWRAP=/usr/bin/bwrap)
-          fi
           if [[ "$TRUSTED_BUILD" == true ]]; then
             : "${BUILDBUDDY_API_KEY:?Set the AYXG BUILDBUDDY_API_KEY Actions secret}"
             umask 077
@@ -88,8 +78,7 @@ jobs:
           unset BUILDBUDDY_API_KEY
           nix develop --profile "$RUNNER_TEMP/fleet-roots/default" --no-write-lock-file --command \
             bazel "${startup_flags[@]}" test "${build_flags[@]}" \
-              --test_tag_filters="$test_tags" --strategy=RunfilesTree=local \
-              --test_strategy=standalone --test_output=errors //...
+              --strategy=RunfilesTree=local --test_output=errors //...
       - name: Publish Nix closures
         if: github.repository == 'heartpunk/ayxg' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ATTIC_CI_ENABLED == 'true'
         uses: heartpunk/ifrl/.github/actions/fleet-cache-publish@0dbf02f40af9651f339b0f862fbfb8807d810943

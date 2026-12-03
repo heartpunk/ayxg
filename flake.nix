@@ -16,16 +16,10 @@
           inherit system;
           overlays = [ (lean4-nix.readToolchainFile ./lean-toolchain) ];
         };
-          python = pkgs.python312.withPackages (ps: [
-            ps.coverage
-            ps.hypothesis
-            ps.pytest
-            ps.z3-solver
-          ]);
+          python = ifrl.packages.${system}.angr-python;
           bazel = import (ifrl.outPath + "/nix/bazel.nix") { inherit pkgs; };
           projectShell = {
-            packages = [ pkgs.git pkgs.curl pkgs.lean python bazel ]
-              ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.bubblewrap pkgs.jq ];
+            packages = [ pkgs.git pkgs.curl pkgs.lean python bazel ];
             AYXG_NIX_LIBSTDCXX_ROOT =
               pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.stdenv.cc.cc.lib}";
             shellHook = ''
