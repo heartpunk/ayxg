@@ -87,6 +87,31 @@ py_test(
     ],
 )
 
+py_test(
+    name = "unit_test",
+    srcs = ["tests/tools/run_unit_tests.py"] + glob(
+        ["tests/unit/test_*.py"],
+        exclude = [
+            "tests/unit/test_fp.py",
+            "tests/unit/test_z3.py",
+        ],
+    ),
+    data = select({
+        "@platforms//os:linux": ["@ayxg_native//:libstdc++.so.6"],
+        "//conditions:default": [],
+    }),
+    env = select({
+        "@platforms//os:linux": {"AYXG_LIBSTDCXX_RLOCATION": "$(rlocationpath @ayxg_native//:libstdc++.so.6)"},
+        "//conditions:default": {},
+    }),
+    main = "tests/tools/run_unit_tests.py",
+    tags = ["no-remote"],
+    deps = [
+        ":z3",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 filegroup(
     name = "ifrl_vendored_lean",
     srcs = [
@@ -198,6 +223,34 @@ _SHAKE_MODULES = [
     "Ayxg.LTS.QfAbv.FiniteEnv",
 ]
 
+lean_check_runner(
+    name = "comparator_export",
+    check_args = [".ci/comparator.json"],
+    data = [".ci/comparator.json"],
+    program = "//tools:lean_comparator.sh",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
+)
+
+lean_check_test(
+    name = "comparator_test",
+    check_args = [
+        ".ci/comparator.json",
+        ".ci/comparator-challenge.ndjson.gz",
+    ],
+    data = [
+        ".ci/comparator.json",
+        ".ci/comparator-challenge.ndjson.gz",
+    ],
+    program = "//tools:lean_comparator.sh",
+    tags = [
+        "no-remote",
+        "trusted-comparator",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
+)
+
 lean_check_test(
     name = "shake_test",
     src = "//tools:LeanChecks.lean",
@@ -221,7 +274,11 @@ lean_check_test(
         "notes/voogd-symbolic-step/ProofAudit.lean",
     ],
     data = ["notes/voogd-symbolic-step/ProofAudit.lean"],
-    tags = ["no-remote"],
+    forbid_sorry_axiom = True,
+    tags = [
+        "no-remote",
+        "suite-audit",
+    ],
     deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
 )
 

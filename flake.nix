@@ -24,7 +24,8 @@
           ]);
           bazel = import (ifrl.outPath + "/nix/bazel.nix") { inherit pkgs; };
           projectShell = {
-            packages = [ pkgs.git pkgs.curl pkgs.lean python bazel ];
+            packages = [ pkgs.git pkgs.curl pkgs.lean python bazel ]
+              ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.bubblewrap pkgs.jq ];
             AYXG_NIX_LIBSTDCXX_ROOT =
               pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.stdenv.cc.cc.lib}";
             shellHook = ''

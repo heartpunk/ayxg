@@ -14,9 +14,19 @@ done < "$runfiles/%{manifest}"
 export LEAN_PATH="$scratch/imports"
 export LEAN_SRC_PATH="$scratch/sources"
 export LEAN_ABORT_ON_PANIC=1
+lean='%{lean}'
+export PATH="${lean%/*}:$PATH"
 cd "$runfiles/${TEST_WORKSPACE:-_main}"
-if [[ -n '%{script}' ]]; then
-  '%{lean}' --run "$runfiles/%{script}" %{arguments} "$@"
+if [[ -n '%{program}' ]]; then
+  bash "$runfiles/%{program}" "$lean" "$scratch" %{arguments} "$@"
+elif [[ -n '%{script}' ]]; then
+  "$lean" --run "$runfiles/%{script}" %{arguments} "$@"
+elif [[ '%{audit}' == 1 ]]; then
+  "$lean" %{arguments} "$@" | tee "$scratch/audit.log"
+  if grep -qw sorryAx "$scratch/audit.log"; then
+    echo 'Proof audit found sorryAx' >&2
+    exit 1
+  fi
 else
-  '%{lean}' %{arguments} "$@"
+  "$lean" %{arguments} "$@"
 fi

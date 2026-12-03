@@ -1,0 +1,9 @@
+{
+  "challenge_module": "Ayxg.LTS.QfAbv.SymbolicStep",
+  "solution_module": "Ayxg.LTS.QfAbv.SymbolicStep",
+  "theorem_names": [
+    "Ayxg.LTS.QfAbv.SymbolicTransitionSystem.symbolicStep_sound",
+    "Ayxg.LTS.QfAbv.SymbolicTransitionSystem.symbolicStep_complete"
+  ],
+  "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"]
+}

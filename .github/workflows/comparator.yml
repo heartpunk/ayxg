@@ -1,0 +1,52 @@
+name: Trusted proof comparison
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  comparator:
+    if: github.event.pull_request.base.ref == github.event.repository.default_branch
+    name: Compare candidate Lean proofs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: verifier
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+          allow-unsafe-pr-checkout: true
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+            max-jobs = 2
+            cores = 2
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: ayxg
+          extraPullNames: ifrl
+          skipPush: true
+      - name: Prepare Bubblewrap
+        working-directory: verifier
+        run: bash .ci/prepare-bubblewrap.sh
+      - name: Copy candidate Lean sources into the trusted graph
+        working-directory: verifier
+        run: bash .ci/comparator-sources.sh ../candidate
+      - name: Compare the Bazel-built proof export
+        working-directory: verifier
+        run: |
+          nix develop .#ci --no-write-lock-file --command \
+            bazel test --jobs=4 --spawn_strategy=linux-sandbox \
+              --sandbox_default_allow_network=false --test_strategy=standalone \
+              --test_env=COMPARATOR_BWRAP=/usr/bin/bwrap --test_output=errors //:comparator_test

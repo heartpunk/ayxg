@@ -27,7 +27,7 @@ def _collect(target, ctx):
                 suffix = file.path[len(artifact_stem):]
                 if suffix in _ARTIFACT_SUFFIXES:
                     entries.append(("imports/" + stem + suffix, file, priority))
-        if source != None and info.name.startswith("Ayxg."):
+        if source != None and (info.name == "Ayxg" or info.name.startswith("Ayxg.")):
             entries.append(("sources/" + stem + ".lean", source, priority))
     return [_LeanRunfiles(entries = depset(entries, transitive = transitive))]
 
@@ -68,20 +68,24 @@ def _launcher(ctx):
             "%{lean}": LEAN,
             "%{manifest}": _runfile_path(ctx, manifest),
             "%{script}": _runfile_path(ctx, ctx.file.src) if ctx.file.src else "",
+            "%{program}": _runfile_path(ctx, ctx.file.program) if ctx.file.program else "",
             "%{arguments}": " ".join(["'" + arg.replace("'", "'\\''") + "'" for arg in ctx.attr.check_args]),
+            "%{audit}": "1" if ctx.attr.forbid_sorry_axiom else "0",
         },
         is_executable = True,
     )
     return [DefaultInfo(
         executable = script,
-        runfiles = ctx.runfiles(files = files.values() + ctx.files.data + ctx.files.src + [manifest]),
+        runfiles = ctx.runfiles(files = files.values() + ctx.files.data + ctx.files.src + ctx.files.program + [manifest]),
     )]
 
 _attrs = {
     "deps": attr.label_list(aspects = [_runtime_aspect]),
     "src": attr.label(allow_single_file = [".lean"]),
+    "program": attr.label(allow_single_file = [".sh"]),
     "data": attr.label_list(allow_files = True),
     "check_args": attr.string_list(),
+    "forbid_sorry_axiom": attr.bool(),
     "_cache": attr.label(default = "@ifrl_lean_artifacts//:artifacts"),
     "_template": attr.label(default = "//tools:lean_check.sh", allow_single_file = True),
 }

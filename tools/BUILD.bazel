@@ -2,5 +2,6 @@ exports_files([
     "LeanChecks.lean",
     "lean-cache.sha256",
     "lean_check.sh",
+    "lean_comparator.sh",
     "native.bzl",
 ])

@@ -1,4 +1,4 @@
-"""Fetch the pinned Mathlib import closure without evaluating a Lake workspace."""
+"""Fetch digest-pinned Mathlib v4.36.0 artifacts from the official cache."""
 
 _CACHE = "https://cache.mathlib.org/mathlib4-master/f/"
 _LEAN_COMMIT = "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"
