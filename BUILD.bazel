@@ -1,7 +1,7 @@
 load("@rules_python//python:defs.bzl", "py_library", "py_test")
 load("//:ifrl_lean_imports.bzl", "IFRL_LEGACY_IMPORTS")
 load("//tools:differential_tests.bzl", "differential_tests")
-load("//tools:lean_checks.bzl", "lean_check_runner", "lean_check_test")
+load("@ifrl//bazel/lean:lean_checks.bzl", "lean_check_runner", "lean_check_test")
 load("//tools:lean_legacy.bzl", "lean_legacy_module")
 
 package(default_visibility = ["//visibility:public"])
@@ -225,15 +225,15 @@ _SHAKE_MODULES = [
 
 lean_check_test(
     name = "shake_test",
-    src = "//tools:LeanChecks.lean",
+    src = "@ifrl//bazel/lean:LeanChecks.lean",
     check_args = ["shake"] + _SHAKE_MODULES,
     deps = ["//" + "/".join(mod.split(".")[:-1]) + ":" + mod.split(".")[-1] for mod in _SHAKE_MODULES],
 )
 
 lean_check_test(
     name = "lean_lint_test",
-    src = "//tools:LeanChecks.lean",
-    check_args = ["lint"],
+    src = "@ifrl//bazel/lean:LeanChecks.lean",
+    check_args = ["lint", "Ayxg"],
     deps = [":lean"],
 )
 

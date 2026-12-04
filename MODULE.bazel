@@ -8,7 +8,7 @@ bazel_dep(name = "rules_python", version = "2.5.1")
 bazel_dep(name = "ifrl", version = "0.1.0")
 git_override(
     module_name = "ifrl",
-    commit = "7ceb97ee2c9f639d6f85d23915a9b17f0e47d47f",
+    commit = "6bf398e37aa0c082fe7a981fe1a1419564ef4c15",
     remote = "https://github.com/heartpunk/ifrl.git",
 )
 
@@ -52,18 +52,6 @@ use_repo(native, "ayxg_native")
 
 lean = use_extension("@ifrl//bazel/lean:repositories.bzl", "lean_repositories")
 use_repo(lean, "ifrl_aesop", "ifrl_lean_artifacts", "ifrl_lean_tools")
-
-lean_cache_repository = use_repo_rule("//tools:lean_cache.bzl", "lean_cache_repository")
-
-lean_cache_repository(
-    name = "ayxg_lean_cache",
-    hashes = "//tools:lean-cache.sha256",
-)
-
-override_repo(
-    lean,
-    ifrl_lean_artifacts = "ayxg_lean_cache",
-)
 
 floatlib = use_extension("@ifrl//bazel/lean:repositories.bzl", "floatlib_module")
 use_repo(floatlib, "ifrl_floatlib")
