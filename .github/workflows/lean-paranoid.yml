@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   paranoid:
-    uses: heartpunk/ifrl/.github/workflows/lean-paranoid.yml@9349216cd22cc110a9770138e06fba0ad613c198
+    uses: heartpunk/ifrl/.github/workflows/lean-paranoid.yml@4cd714fcb26d36809160f17f4c54326cf96f22c9
     with:
       mathlib-cache: true
 
