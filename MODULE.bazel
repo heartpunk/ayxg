@@ -53,6 +53,9 @@ use_repo(native, "ayxg_native")
 lean = use_extension("@ifrl//bazel/lean:repositories.bzl", "lean_repositories")
 use_repo(lean, "ifrl_aesop", "ifrl_lean_artifacts", "ifrl_lean_tools")
 
+mathlib = use_extension("@ifrl//bazel/lean:repositories.bzl", "mathlib_module")
+use_repo(mathlib, "ifrl_mathlib")
+
 floatlib = use_extension("@ifrl//bazel/lean:repositories.bzl", "floatlib_module")
 use_repo(floatlib, "ifrl_floatlib")
 
