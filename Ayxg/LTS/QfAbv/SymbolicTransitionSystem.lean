@@ -1,6 +1,7 @@
 module
 
 public import Ayxg.LTS
+public import Ayxg.Enumeration
 public import Ayxg.LTS.QfAbv.SymbolicTransition
 
 @[expose] public section
@@ -21,7 +22,7 @@ payloads. Its LTS view is direct; there is no intermediate concrete machine
 layer. See the repository's root `AGENTS.md` for the API policy. -/
 structure SymbolicTransitionSystem (C : Type) (Γ : Ctx) (E : Type) where
   edgeSemantics : SymbolicEdgeSemantics C Γ E
-  transAt : C → List E
+  transAt : C → Enumeration E
 
 namespace SymbolicTransitionSystem
 
@@ -30,7 +31,7 @@ def legacy {C : Type} {Γ : Ctx}
     (transAt : C → List (SymbolicTransition C Γ)) :
     SymbolicTransitionSystem C Γ (SymbolicTransition C Γ) where
   edgeSemantics := SymbolicTransition.edgeSemantics
-  transAt := transAt
+  transAt := fun c => Enumeration.ofList (transAt c)
 
 /-- LTS view whose labels are the symbolic transition edges themselves.
 

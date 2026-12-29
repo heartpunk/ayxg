@@ -2,7 +2,6 @@ module
 
 public import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
 public import Ayxg.QfAbv.Step
-import all Init.ShareCommon
 import Std.Tactic.BVDecide.Normalize.Prop
 
 namespace Ayxg.LTS.QfAbv.SymbolicTransitionSystem
@@ -21,17 +20,16 @@ public structure SymbolicSuccessor (E : Type) (Γinput Γ : Ctx) where
 successor retains the exact source edge that produced it. -/
 @[expose] public def symbolicStep {Γinput Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E)
-    (input : QFAbvAdapter Γinput Γ) : List (SymbolicSuccessor E Γinput Γ) :=
-  ShareCommon.shareCommon' <|
-    (model.transAt ()).map fun edge =>
+    (input : QFAbvAdapter Γinput Γ) : Enumeration (SymbolicSuccessor E Γinput Γ) :=
+  (model.transAt ()).map fun edge =>
       { edge, step := input.composeStep
           (QFAbvStep.ofSymbolicLabel (model.edgeSemantics.symbolicLabel edge)) }
 
-/-- Regard an already constructed list of labeled symbolic successors as an
+/-- Regard an enumeration of labeled symbolic successors as an
 STS whose control is `Unit` and whose state transformer is the successor's
 complete QF_ABV step. -/
 @[expose] public def ofSymbolicSuccessors {Γ : Ctx} {E : Type}
-    (successors : List (SymbolicSuccessor E Γ Γ)) :
+    (successors : Enumeration (SymbolicSuccessor E Γ Γ)) :
     SymbolicTransitionSystem Unit Γ (SymbolicSuccessor E Γ Γ) where
   edgeSemantics := {
     source := fun _ => ()
@@ -44,7 +42,7 @@ complete QF_ABV step. -/
 /-- Packaging symbolic successors preserves exactly their membership and
 complete guarded state-transformer semantics. -/
 public theorem ofSymbolicSuccessors_transition_iff {Γ : Ctx} {E : Type}
-    (successors : List (SymbolicSuccessor E Γ Γ))
+    (successors : Enumeration (SymbolicSuccessor E Γ Γ))
     (source target : Config Unit Γ) (successor : SymbolicSuccessor E Γ Γ) :
     (ofSymbolicSuccessors successors).toLTS.Tr source successor target ↔
       successor ∈ successors ∧ successor.step.denotes source.env target.env := by
@@ -67,7 +65,7 @@ public theorem symbolicStep_denotes_iff {Γinput Γ : Ctx} {E : Type}
       successor.edge = edge ∧ successor.step.denotes ρ target) ↔
       Eval.evalBool ρ input.guard = true ∧
         model.toLTS.Tr ⟨(), input.update.eval ρ⟩ edge ⟨(), target⟩ := by
-  simp only [symbolicStep, ShareCommon.shareCommon', List.mem_map]
+  simp only [symbolicStep, Enumeration.mem_map]
   constructor
   · rintro ⟨successor, ⟨sourceEdge, member, rfl⟩, hedge, denotes⟩
     simp only at hedge
@@ -162,11 +160,35 @@ public theorem symbolicStep_complete {Γinput Γ : Ctx} {E : Type}
     ⟨admitted, transition⟩
 
 omit [FPInterpretation] in
-/-- Enumeration preserves edge count, including duplicate or infeasible edges. -/
+/-- Every finite observation preserves multiplicity, even for an endless source. -/
 public theorem symbolicStep_length {Γinput Γ : Ctx} {E : Type}
     (model : SymbolicTransitionSystem Unit Γ E)
-    (input : QFAbvAdapter Γinput Γ) :
-    (model.symbolicStep input).length = (model.transAt ()).length := by
-  simp only [symbolicStep, ShareCommon.shareCommon', List.length_map]
+    (input : QFAbvAdapter Γinput Γ) (turns : Nat) :
+    ((model.symbolicStep input).observe turns).1.length =
+      ((model.transAt ()).observe turns).1.length := by
+  rw [symbolicStep, Enumeration.observe_map, List.length_map]
+
+/-- Tests are already expressed over the invocation input. They can use
+    both the saved entry expressions and the current symbolic update. -/
+@[expose] public def restrictAt {I Γ : Ctx} (s : QFAbvAdapter I Γ) (test : Expr I .bool) :
+    QFAbvAdapter I Γ :=
+  { s with guard := .boolAnd s.guard test }
+
+public theorem restrictAt_iff {I Γ : Ctx} (s : QFAbvAdapter I Γ) (test : Expr I .bool)
+    (v : Env I) :
+    Eval.evalBool v (restrictAt s test).guard = true ↔
+      Eval.evalBool v s.guard = true ∧ Eval.evalBool v test = true := by
+  simp only [restrictAt, Eval.evalBool, Eval.eval, Bool.and_eq_true]
+
+/-- First exits at exactly n labelled edges. The entry test can differ from
+    the subsequent test, even on a self-loop. Branch guards carry feasibility. -/
+@[expose] public def symbolicFirstExits {I Γ : Ctx} {E : Type}
+    (model : SymbolicTransitionSystem Unit Γ E) (test : Bool → StateUpdate I Γ → Expr I .bool) :
+    Nat → Bool → QFAbvAdapter I Γ →
+      Enumeration (List (SymbolicSuccessor E I Γ) × QFAbvAdapter I Γ)
+  | 0, a, s => Enumeration.ofList [([], restrictAt s (test a s.update))]
+  | n + 1, a, s =>
+    (model.symbolicStep (restrictAt s (.boolNot (test a s.update)))).flatMap fun b =>
+      (symbolicFirstExits model test n false b.step).map fun rest => (b :: rest.1, rest.2)
 
 end Ayxg.LTS.QfAbv.SymbolicTransitionSystem

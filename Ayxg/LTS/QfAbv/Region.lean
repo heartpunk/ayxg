@@ -1,4 +1,8 @@
-import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
+module
+
+public import Ayxg.LTS.QfAbv.SymbolicTransitionSystem
+
+@[expose] public section
 
 namespace Ayxg
 namespace LTS

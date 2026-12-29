@@ -141,6 +141,8 @@ lean_legacy_module(
         "//Ayxg/LTS/QfAbv:STSBridge",
         "//Ayxg/LTS/QfAbv:SymbolicStep",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/LTS/QfAbv:WholeStateRegionAlgebra",
         "//Ayxg/LTS/QfAbv:WholeStateRegionStep",
@@ -180,6 +182,8 @@ filegroup(
         "//Ayxg/LTS/QfAbv:STSBridge",
         "//Ayxg/LTS/QfAbv:SymbolicStep",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/LTS/QfAbv:WholeStateRegionAlgebra",
         "//Ayxg/LTS/QfAbv:WholeStateRegionStep",
@@ -299,6 +303,8 @@ lean_check_test(
     deps = [
         "//Ayxg:STS",
         "//Ayxg/LTS/QfAbv:STSBridge",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Step",
         "//Ayxg/QfAbv:Subst",
@@ -367,6 +373,17 @@ py_test(
 )
 
 _RUNFILES_ROOT = ("../" + repo_name() + "/") if repo_name() else ""
+
+lean_check_test(
+    name = "symbolic_enumeration_test",
+    check_args = [_RUNFILES_ROOT + "tests/lean/SymbolicStepExamples.lean"],
+    data = ["tests/lean/SymbolicStepExamples.lean"],
+    forbid_sorry_axiom = True,
+    deps = [
+        "//Ayxg/LTS/QfAbv:STSBridge",
+        "//Ayxg/LTS/QfAbv:SymbolicStep",
+    ],
+)
 
 lean_check_test(
     name = "cbor_artifact_test",
