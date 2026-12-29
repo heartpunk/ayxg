@@ -61,3 +61,6 @@ use_repo(floatlib, "ifrl_floatlib")
 
 batteries = use_extension("@ifrl//bazel/lean:repositories.bzl", "batteries_module")
 use_repo(batteries, "ifrl_batteries")
+
+car_repository = use_repo_rule("//native/car:repository.bzl", "car_repository")
+car_repository(name = "ayxg_car_crates", cargo_lock = "//native/car:Cargo.lock")

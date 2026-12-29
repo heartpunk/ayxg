@@ -365,3 +365,13 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+_RUNFILES_ROOT = ("../" + repo_name() + "/") if repo_name() else ""
+
+lean_check_test(
+    name = "cbor_artifact_test",
+    check_args = [_RUNFILES_ROOT + "tests/lean/CborArtifactRegression.lean"],
+    data = ["tests/lean/CborArtifactRegression.lean"],
+    forbid_sorry_axiom = True,
+    deps = ["//Ayxg/Storage:CborArtifact"],
+)

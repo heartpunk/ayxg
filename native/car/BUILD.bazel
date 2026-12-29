@@ -1,0 +1,36 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+load(":bazel_native.bzl", "car_native_library")
+
+exports_files(["Cargo.lock"], visibility = ["//visibility:public"])
+
+py_binary(
+    name = "bazel_cargo",
+    srcs = ["bazel_cargo.py"],
+    python_version = "3.12",
+    precompile = "disabled",
+)
+
+car_native_library(
+    name = "lean_runtime",
+    exec_properties = {"container-image": "docker://ghcr.io/heartpunk/ifrl-buildbuddy-worker@sha256:4c0e5efd135efea1aa49d31f3bdb8fe9ba9e6489e947cf12ef7dfa2771fb5ede"},
+    builder = ":bazel_cargo",
+    manifest = "Cargo.toml",
+    sources = ["Cargo.lock", "build.rs", "lean_car.c", "src/lib.rs", "src/dag_cbor.rs"],
+    vendor_marker = "@ayxg_car_crates//:vendor/.root",
+    crate_sources = "@ayxg_car_crates//:sources",
+    source = "//Ayxg/Storage:Car.lean",
+    module = "//Ayxg/Storage:Car",
+    suffix = select({
+        "@platforms//os:osx": ".dylib",
+        "//conditions:default": ".so",
+    }),
+    link_flags = select({
+        "@platforms//os:osx": ["-dynamiclib"],
+        "//conditions:default": ["-shared"],
+    }),
+    system_libs = select({
+        "@platforms//os:linux": ["-ldl", "-lm", "-lpthread", "-lrt", "-lutil"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+)
