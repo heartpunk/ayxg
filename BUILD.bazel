@@ -164,8 +164,10 @@ filegroup(
     name = "lean",
     srcs = [
         "//:Ayxg",
+        "//Ayxg:Compatibility",
         "//Ayxg:LTS",
         "//Ayxg:STS",
+        "//Ayxg:WeakBisimulation",
         "//Ayxg/LTS/QfAbv:ExecutableWholeRegion",
         "//Ayxg/LTS/QfAbv:FiniteEnv",
         "//Ayxg/LTS/QfAbv:Region",
@@ -201,8 +203,10 @@ filegroup(
 )
 
 _SHAKE_MODULES = [
+    "Ayxg.Compatibility",
     "Ayxg.LTS",
     "Ayxg.STS",
+    "Ayxg.WeakBisimulation",
     "Ayxg.QfAbv.FpTypes",
     "Ayxg.QfAbv.Ast",
     "Ayxg.QfAbv.FPValue",
@@ -233,8 +237,24 @@ lean_check_test(
 lean_check_test(
     name = "lean_lint_test",
     src = "@ifrl//bazel/lean:LeanChecks.lean",
-    check_args = ["lint", "Ayxg"],
+    check_args = [
+        "lint",
+        "Ayxg",
+        "Ayxg.Compatibility",
+        "Ayxg.WeakBisimulation",
+    ],
     deps = [":lean"],
+)
+
+lean_check_test(
+    name = "weak_bisimulation_test",
+    check_args = [
+        "-DwarningAsError=true",
+        "tests/lean/WeakBisimulationRegression.lean",
+    ],
+    data = ["tests/lean/WeakBisimulationRegression.lean"],
+    forbid_sorry_axiom = True,
+    deps = ["//Ayxg:WeakBisimulation"],
 )
 
 lean_check_test(

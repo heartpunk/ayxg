@@ -29,4 +29,32 @@ lean_module(
     ],
 )
 
+lean_module(
+    name = "Compatibility",
+    src = "Compatibility.lean",
+    module_name = "Ayxg.Compatibility",
+    package_name = "ayxg",
+    worker = True,
+    transitive_imports = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "@ifrl_mathlib//Mathlib/Order/GaloisConnection:Basic",
+        "@ifrl_mathlib//Mathlib/Tactic:TypeStar",
+    ],
+)
+
+lean_module(
+    name = "WeakBisimulation",
+    src = "WeakBisimulation.lean",
+    module_name = "Ayxg.WeakBisimulation",
+    package_name = "ayxg",
+    worker = True,
+    transitive_imports = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":Compatibility",
+        ":LTS",
+    ],
+)
+
 filegroup(name = "sources", srcs = glob(["**/*.lean"]), visibility = ["//:__pkg__"])
