@@ -6,6 +6,7 @@ load("@ifrl//bazel/lean:defs.bzl", "lean_module")
 
 lean_module(
     name = "SymbolicStep",
+    transitive_imports = True,
     src = "SymbolicStep.lean",
     module_name = "Ayxg.LTS.QfAbv.SymbolicStep",
     package_name = "ayxg",
@@ -61,6 +62,7 @@ lean_module(
 
 lean_module(
     name = "SymbolicTransitionSystem",
+    transitive_imports = True,
     src = "SymbolicTransitionSystem.lean",
     module_name = "Ayxg.LTS.QfAbv.SymbolicTransitionSystem",
     package_name = "ayxg",
@@ -71,6 +73,7 @@ lean_module(
     ],
     external = True,
     deps = IFRL_IMPORTS_2 + [
+        "//Ayxg:Enumeration",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
         "//Ayxg/QfAbv:Eval",
@@ -105,6 +108,8 @@ lean_legacy_module(
         "//Ayxg/LTS/QfAbv:RegionPre",
         "//Ayxg/LTS/QfAbv:SymbolicStep",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/LTS/QfAbv:WholeStateRegionAlgebra",
         "//Ayxg/LTS/QfAbv:WholeStateRegionStep",
@@ -142,26 +147,17 @@ lean_module(
     ],
 )
 
-lean_legacy_module(
+lean_module(
     name = "Region",
     src = "Region.lean",
     module_name = "Ayxg.LTS.QfAbv.Region",
     visibility = ["//visibility:public"],
-    deps = IFRL_LEGACY_IMPORTS + [
-        "//Ayxg/LTS/QfAbv:SymbolicTransition",
-        "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
-        "//Ayxg/QfAbv:Ast",
-        "//Ayxg/QfAbv:Env",
-        "//Ayxg/QfAbv:Eval",
-        "//Ayxg/QfAbv:FPValue",
-        "//Ayxg/QfAbv:FloatSMT",
-        "//Ayxg/QfAbv:FpEval",
-        "//Ayxg/QfAbv:FpTypes",
-        "//Ayxg/QfAbv:Subst",
-        "//Ayxg/QfAbv:SymbolicLabel",
-        "//Ayxg/QfAbv:Update",
-        "//Ayxg:LTS",
-    ],
+    package_name = "ayxg",
+    external = True,
+    worker = True,
+    transitive_imports = True,
+    options = {"weak.linter.concreteInstances": False},
+    deps = ["//Ayxg/LTS/QfAbv:SymbolicTransitionSystem"],
 )
 
 lean_legacy_module(
@@ -176,6 +172,8 @@ lean_legacy_module(
         "//Ayxg/LTS/QfAbv:RegionObservables",
         "//Ayxg/LTS/QfAbv:RegionPre",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -200,6 +198,8 @@ lean_legacy_module(
         "//Ayxg/LTS/QfAbv:Region",
         "//Ayxg/LTS/QfAbv:RegionMember",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -229,6 +229,8 @@ lean_legacy_module(
         "//Ayxg/LTS/QfAbv:RegionObservables",
         "//Ayxg/LTS/QfAbv:RegionPre",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -252,6 +254,8 @@ lean_legacy_module(
     deps = IFRL_LEGACY_IMPORTS + [
         "//Ayxg/LTS/QfAbv:Region",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -275,6 +279,8 @@ lean_legacy_module(
     deps = IFRL_LEGACY_IMPORTS + [
         "//Ayxg/LTS/QfAbv:Region",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -298,6 +304,8 @@ lean_legacy_module(
     deps = IFRL_LEGACY_IMPORTS + [
         "//Ayxg/LTS/QfAbv:Region",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -320,6 +328,8 @@ lean_legacy_module(
     visibility = ["//visibility:public"],
     deps = IFRL_LEGACY_IMPORTS + [
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -352,6 +362,8 @@ lean_legacy_module(
         "//Ayxg/LTS/QfAbv:RegionObservables",
         "//Ayxg/LTS/QfAbv:RegionPre",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/QfAbv:Ast",
         "//Ayxg/QfAbv:Env",
@@ -383,6 +395,8 @@ lean_legacy_module(
         "//Ayxg/LTS/QfAbv:RegionPre",
         "//Ayxg/LTS/QfAbv:SymbolicStep",
         "//Ayxg/LTS/QfAbv:SymbolicTransition",
+        "//Ayxg:CooperativeQueue",
+        "//Ayxg:Enumeration",
         "//Ayxg/LTS/QfAbv:SymbolicTransitionSystem",
         "//Ayxg/LTS/QfAbv:WholeStateRegionAlgebra",
         "//Ayxg/QfAbv:Ast",

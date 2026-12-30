@@ -58,3 +58,29 @@ lean_module(
 )
 
 filegroup(name = "sources", srcs = glob(["**/*.lean"]), visibility = ["//:__pkg__"])
+
+genrule(
+    name = "queue_source",
+    srcs = ["@mettapedia_queue//file"],
+    outs = ["CooperativeQueue.lean"],
+    cmd = "cp $< $@",
+)
+
+lean_module(
+    name = "CooperativeQueue",
+    visibility = ["//visibility:public"],
+    src = "CooperativeQueue.lean",
+    module_name = "Ayxg.CooperativeQueue",
+    package_name = "ayxg",
+    worker = True,
+)
+
+lean_module(
+    name = "Enumeration",
+    src = "Enumeration.lean",
+    module_name = "Ayxg.Enumeration",
+    package_name = "ayxg",
+    worker = True,
+    deps = [":CooperativeQueue"],
+    visibility = ["//visibility:public"],
+)

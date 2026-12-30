@@ -11,16 +11,15 @@ open _root_.Ayxg.QfAbv
 /-- Semantic Henzinger–Majumdar–Raskin region-algebra laws for an existing
 canonical QF_ABV guarded-update graph. Complete finite enumerations certify
 the Boolean emptiness scan; an explicit observable family supplies the paper's
-observations. The states and transition relation remain those of `system.toLTS`.
+observations. The states and transition relation remain those of `(SymbolicTransitionSystem.legacy edges).toLTS`.
 
 This structure does not establish effective encodings or executable
-implementations of arbitrary caller-supplied `Region.formulaAt`, `system.transAt`,
+implementations of arbitrary caller-supplied `Region.formulaAt`, `edges`,
 or `FPInterpretation` functions. Those are needed for the paper's computability
 requirements. -/
 structure RegionAlgebra (C : Type) (Γ : Ctx)
     [DecidableEq C] [_root_.Ayxg.QfAbv.FPInterpretation] where
-  system : SymbolicTransitionSystem C Γ (SymbolicTransition C Γ)
-  canonical : system.edgeSemantics = SymbolicTransition.edgeSemantics
+  edges : C → List (SymbolicTransition C Γ)
   controls : List C
   controls_complete : ∀ c : C, c ∈ controls
   envs : List (Env Γ)
@@ -33,7 +32,7 @@ namespace RegionAlgebra
 def pre {C : Type} [DecidableEq C]
     [_root_.Ayxg.QfAbv.FPInterpretation] {Γ : Ctx}
     (algebra : RegionAlgebra C Γ) (target : Region C Γ) : Region C Γ :=
-  Region.pre algebra.system algebra.canonical target
+  Region.pre algebra.edges target
 
 /-- Decide region emptiness using the supplied complete finite state factors. -/
 def empty {C : Type} [DecidableEq C]
@@ -48,15 +47,15 @@ def member {C : Type} [DecidableEq C]
     (cfg : Config C Γ) : Bool :=
   region.member cfg
 
-/-- `pre` denotes exactly the concrete predecessors in the original LTS. -/
+/-- `pre` denotes exactly the concrete predecessors in the canonical LTS. -/
 theorem holds_pre_iff {C : Type} [DecidableEq C]
     [_root_.Ayxg.QfAbv.FPInterpretation] {Γ : Ctx}
     (algebra : RegionAlgebra C Γ) (target : Region C Γ)
     (source : Config C Γ) :
     (algebra.pre target).Holds source ↔
       ∃ edge successor,
-        algebra.system.toLTS.Tr source edge successor ∧ target.Holds successor :=
-  Region.holds_pre_iff algebra.system algebra.canonical target source
+        (SymbolicTransitionSystem.legacy algebra.edges).toLTS.Tr source edge successor ∧ target.Holds successor :=
+  Region.holds_pre_iff algebra.edges target source
 
 /-- `empty` returns true exactly for regions with no concrete members. -/
 theorem empty_eq_true_iff {C : Type} [DecidableEq C]

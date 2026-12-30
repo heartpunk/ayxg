@@ -36,8 +36,7 @@ theorem toControlEdge_mem_iff {Γ : Ctx}
     (steps : List (QFAbvStep Γ)) (step : QFAbvStep Γ) :
     QFAbvStep.toControlEdge step ∈ (toControlSystem steps).transAt () ↔
       step ∈ steps := by
-  change QFAbvStep.toControlEdge step ∈ steps.map QFAbvStep.toControlEdge ↔
-    step ∈ steps
+  simp only [toControlSystem, SymbolicTransitionSystem.legacy, Ayxg.Enumeration.mem_ofList]
   constructor
   · intro h
     obtain ⟨original, hmem, heq⟩ := List.mem_map.mp h

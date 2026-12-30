@@ -61,3 +61,15 @@ use_repo(floatlib, "ifrl_floatlib")
 
 batteries = use_extension("@ifrl//bazel/lean:repositories.bzl", "batteries_module")
 use_repo(batteries, "ifrl_batteries")
+
+car_repository = use_repo_rule("//native/car:repository.bzl", "car_repository")
+car_repository(name = "ayxg_car_crates", cargo_lock = "//native/car:Cargo.lock")
+
+# Std-only scheduler used by symbolic enumeration.
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+http_file(
+    name = "mettapedia_queue",
+    downloaded_file_path = "CooperativeQueue.lean",
+    sha256 = "9aaaf523e245d3325ed411d76a6c0a5cc92a62f57972a79c39ec99141b125ef1",
+    urls = ["https://raw.githubusercontent.com/zariuq/MeTTapedia/057625be5ae9f32505795296a0e02ecdcabd8e19/lean/mettapedia/Mettapedia/Machines/CooperativeQueue.lean"],
+)

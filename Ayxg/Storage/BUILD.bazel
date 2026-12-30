@@ -1,0 +1,29 @@
+load("@ifrl//bazel/lean:defs.bzl", "lean_module")
+
+exports_files(["Car.lean"], visibility = ["//native/car:__pkg__"])
+
+lean_module(
+    name = "Car",
+    src = "Car.lean",
+    module_name = "Ayxg.Storage.Car",
+    package_name = "ayxg",
+    worker = True,
+    external = True,
+    transitive_imports = True,
+    visibility = ["//visibility:public"],
+)
+
+lean_module(
+    name = "CborArtifact",
+    src = "CborArtifact.lean",
+    module_name = "Ayxg.Storage.CborArtifact",
+    package_name = "ayxg",
+    worker = True,
+    external = True,
+    transitive_imports = True,
+    deps = [
+        ":Car",
+        "//Ayxg/QfAbv:JsonCodec",
+    ],
+    visibility = ["//visibility:public"],
+)

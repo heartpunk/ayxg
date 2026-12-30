@@ -40,42 +40,62 @@ def model : SymbolicTransitionSystem Unit reg (SymbolicTransition Unit reg) :=
   Ayxg.QfAbv.toControlSystem [twice, other]
 def emptyModel : SymbolicTransitionSystem Unit reg (SymbolicTransition Unit reg) :=
   Ayxg.QfAbv.toControlSystem []
+private theorem model_edges :
+    ((model.transAt ()).observe 2).1 = [edgeTwice, edgeOther] :=
+  congrArg Prod.fst (Ayxg.Enumeration.observe_list [edgeTwice, edgeOther])
+
 def first : QFAbvAdapter reg reg :=
-  (model.symbolicStep input).headD
+  ((model.symbolicStep input).observe 2).1.headD
     ⟨edgeTwice, QFAbvAdapter.identity reg⟩ |>.step
 def second : QFAbvAdapter reg reg :=
-  (model.symbolicStep input).getD 1
+  ((model.symbolicStep input).observe 2).1.getD 1
     ⟨edgeOther, QFAbvAdapter.identity reg⟩ |>.step
 
 -- The returned family retains source edge order, labels, and both branches.
-example : model.symbolicStep input =
-    [⟨edgeTwice, input.composeStep twice⟩, ⟨edgeOther, input.composeStep other⟩] := rfl
-example : (model.symbolicStep input).length = 2 := by
-  rw [SymbolicTransitionSystem.symbolicStep_length]
-  rfl
-example : emptyModel.symbolicStep input = [] := rfl
+example : (model.symbolicStep input).Collects
+    [⟨edgeTwice, input.composeStep twice⟩, ⟨edgeOther, input.composeStep other⟩] := ⟨2, Ayxg.Enumeration.observe_map_list [edgeTwice, edgeOther] _⟩
+example : (emptyModel.symbolicStep input).Collects [] := ⟨0, Ayxg.Enumeration.observe_map_list [] _⟩
 
 -- Composition is (x + 1) * 2 = 8, not x * 2 + 1 = 7.
-example : Env.lookup (first.update.eval (.cons (3 : BitVec 8) .nil)) .here = (8 : BitVec 8) := rfl
+example : Env.lookup (first.update.eval (.cons (3 : BitVec 8) .nil)) .here = (8 : BitVec 8) := by
+  unfold first
+  rw [SymbolicTransitionSystem.symbolicStep, Ayxg.Enumeration.observe_map, model_edges]
+  rfl
 -- Guard tests updated x = 4, rather than original x = 4.
-example : Eval.evalBool (.cons (3 : BitVec 8) .nil) first.guard = true := rfl
-example : Eval.evalBool (.cons (4 : BitVec 8) .nil) first.guard = false := rfl
-example : Eval.evalBool (.cons (3 : BitVec 8) .nil) second.guard = false := rfl
-example : Eval.evalBool (.cons (4 : BitVec 8) .nil) second.guard = true := rfl
-example : Env.lookup (second.update.eval (.cons (4 : BitVec 8) .nil)) .here = (99 : BitVec 8) := rfl
+example : Eval.evalBool (.cons (3 : BitVec 8) .nil) first.guard = true := by
+  unfold first
+  rw [SymbolicTransitionSystem.symbolicStep, Ayxg.Enumeration.observe_map, model_edges]
+  rfl
+example : Eval.evalBool (.cons (4 : BitVec 8) .nil) first.guard = false := by
+  unfold first
+  rw [SymbolicTransitionSystem.symbolicStep, Ayxg.Enumeration.observe_map, model_edges]
+  rfl
+example : Eval.evalBool (.cons (3 : BitVec 8) .nil) second.guard = false := by
+  unfold second
+  rw [SymbolicTransitionSystem.symbolicStep, Ayxg.Enumeration.observe_map, model_edges]
+  rfl
+example : Eval.evalBool (.cons (4 : BitVec 8) .nil) second.guard = true := by
+  unfold second
+  rw [SymbolicTransitionSystem.symbolicStep, Ayxg.Enumeration.observe_map, model_edges]
+  rfl
+example : Env.lookup (second.update.eval (.cons (4 : BitVec 8) .nil)) .here = (99 : BitVec 8) := by
+  unfold second
+  rw [SymbolicTransitionSystem.symbolicStep, Ayxg.Enumeration.observe_map, model_edges]
+  rfl
 
 -- Input rejection remains rejection even when the source edge is enabled.
 def rejected : QFAbvAdapter reg reg := ⟨.boolLit false, input.update⟩
 example : Eval.evalBool (.cons (3 : BitVec 8) .nil)
-    ((model.symbolicStep rejected).headD ⟨edgeTwice, input⟩).step.guard = false := rfl
+    (((model.symbolicStep rejected).observe 2).1.headD ⟨edgeTwice, input⟩).step.guard = false := by
+  rw [SymbolicTransitionSystem.symbolicStep, Ayxg.Enumeration.observe_map, model_edges]
+  rfl
 
 -- An empty source system has no concrete labeled transition.
 example (ρ : Env reg) (t : Env reg) :
     ¬ (∃ successor ∈ emptyModel.symbolicStep input,
       successor.step.denotes ρ t) := by
   simp [emptyModel, SymbolicTransitionSystem.symbolicStep,
-    Ayxg.QfAbv.toControlSystem, SymbolicTransitionSystem.legacy,
-    ShareCommon.shareCommon']
+    Ayxg.QfAbv.toControlSystem, SymbolicTransitionSystem.legacy]
 
 -- Memory arrays remain supported, and completeness retains the exact edge.
 example {Γinput Γ : Ctx}
@@ -87,17 +107,30 @@ example {Γinput Γ : Ctx}
       successor.edge = edge ∧ successor.step.denotes ρ t :=
   (SymbolicTransitionSystem.symbolicStep_denotes_iff m i ρ edge t).2 ⟨h, step⟩
 
--- Runtime-only allocation check, not a proof mechanism: duplicate equal
--- successors still share an object. Semantic proofs do not depend on pointers.
-unsafe def checkSharing : IO Unit := do
-  let outputs := (Ayxg.QfAbv.toControlSystem [twice, twice]).symbolicStep input
-  match outputs with
-  | a :: b :: [] =>
-      if ptrAddrUnsafe a.step == ptrAddrUnsafe b.step then
-        IO.println "shared successor object: PASS"
-      else throw (IO.userError "equal successors were not shared")
-  | _ => throw (IO.userError "wrong successor count")
+-- Duplicate edges retain their multiplicity and the stream ends exactly here.
+example : ((Ayxg.QfAbv.toControlSystem [twice, twice]).symbolicStep input).Collects
+    [⟨edgeTwice, input.composeStep twice⟩, ⟨edgeTwice, input.composeStep twice⟩] := ⟨2, Ayxg.Enumeration.observe_map_list [edgeTwice, edgeTwice] _⟩
 
-#eval checkSharing
+open Ayxg Std
+private def silentFirst := (Enumeration.ofList [false, true]).flatMap fun enabled =>
+  Enumeration.ofIter ((Iter.repeat id enabled).filter id)
+#guard (silentFirst.observe 10).1 == [true, true, true]
+#print axioms Ayxg.Enumeration.mem_flatMap
+#print axioms SymbolicTransitionSystem.symbolicStep_denotes_iff
+
+-- Keep an entry expression over the invocation input. Substituting the
+-- current update into it would increment the input variable a second time.
+private def exitTest (atEntry : Bool) (_ : StateUpdate reg reg) : Expr reg .bool :=
+  if atEntry then .boolLit false else .eqBv 8 (.var .here) (.bvLit 8 3)
+
+#guard ((model.symbolicFirstExits exitTest 0 true input).toList.map fun p =>
+  match p.2.guard with
+  | .boolAnd _ (.boolLit false) => true
+  | _ => false) == [true]
+
+#guard ((model.symbolicFirstExits exitTest 1 true input).toList.map fun p =>
+  match p.2.guard with
+  | .boolAnd _ (.eqBv _ (.var _) (.bvLit _ 3)) => p.1.length
+  | _ => 0) == [1, 1]
 
 end Ayxg.LTS.QfAbv.SymbolicStepExamples

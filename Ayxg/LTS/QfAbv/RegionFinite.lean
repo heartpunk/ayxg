@@ -15,12 +15,10 @@ observables of the existing transition system. Effective execution additionally
 depends on the caller-supplied functions noted in `RegionAlgebra`. -/
 def ofFiniteControls {C : Type} [DecidableEq C]
     [_root_.Ayxg.QfAbv.FPInterpretation] {Γ : Ctx}
-    (system : SymbolicTransitionSystem C Γ (SymbolicTransition C Γ))
-    (canonical : system.edgeSemantics = SymbolicTransition.edgeSemantics)
+    (edges : C → List (SymbolicTransition C Γ))
     (controls : List C) (controls_complete : ∀ c : C, c ∈ controls)
     (observables : Region.Observables C Γ) : RegionAlgebra C Γ where
-  system := system
-  canonical := canonical
+  edges := edges
   controls := controls
   controls_complete := controls_complete
   envs := enumerateEnv Γ
