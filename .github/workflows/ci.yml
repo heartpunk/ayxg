@@ -74,5 +74,3 @@ jobs:
           roots-directory: ${{ runner.temp }}/fleet-roots
           cache-url: ${{ vars.ATTIC_FLEET_URL }}
           attic-token: ${{ secrets.ATTIC_FLEET_PUSH_TOKEN }}
-          cachix-name: ayxg
-          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
