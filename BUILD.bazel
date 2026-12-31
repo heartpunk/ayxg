@@ -392,3 +392,11 @@ lean_check_test(
     forbid_sorry_axiom = True,
     deps = ["//Ayxg/Storage:CborArtifact"],
 )
+
+lean_check_test(
+    name = "memory_test",
+    check_args = [_RUNFILES_ROOT + "tests/lean/Memory.lean"],
+    data = ["tests/lean/Memory.lean"],
+    forbid_sorry_axiom = True,
+    deps = ["//Ayxg/QfAbv:Eval"],
+)

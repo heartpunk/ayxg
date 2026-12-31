@@ -295,3 +295,29 @@ lean_module(
         "//Ayxg/QfAbv:Update",
     ],
 )
+
+lean_module(
+    name = "EnvProduct",
+    src = "EnvProduct.lean",
+    options = {"weak.linter.concreteInstances": False},
+    module_name = "Ayxg.QfAbv.EnvProduct",
+    package_name = "ayxg",
+    external = True,
+    transitive_imports = True,
+    worker = True,
+    visibility = ["//visibility:public"],
+    deps = [":Subst"],
+)
+
+lean_module(
+    name = "SymbolicView",
+    src = "SymbolicView.lean",
+    options = {"weak.linter.concreteInstances": False},
+    module_name = "Ayxg.QfAbv.SymbolicView",
+    package_name = "ayxg",
+    external = True,
+    transitive_imports = True,
+    worker = True,
+    visibility = ["//visibility:public"],
+    deps = [":EnvProduct"],
+)

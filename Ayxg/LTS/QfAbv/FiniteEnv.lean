@@ -49,7 +49,7 @@ public def arrayCoverage (iw vw : Nat) : Coverage (Mem iw vw) := by
   exact
     { values :=
         (List.pi indices.values (fun _ => values.values)).map
-          (fun f i => f i (indices.complete i))
+          (fun f => Mem.ofFn fun i => f i (indices.complete i))
       complete := by
         intro array
         apply List.mem_map.mpr
@@ -59,7 +59,8 @@ public def arrayCoverage (iw vw : Nat) : Coverage (Mem iw vw) := by
         · rw [List.mem_pi]
           intro i _
           exact values.complete (array i)
-        · funext i
+        · apply Mem.ext
+          intro i
           rfl }
 
 /-- An executable complete enumeration for every QF_ABV semantic sort. -/
