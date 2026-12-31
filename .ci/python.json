@@ -2,6 +2,7 @@
   "sources": [
     "python/ayxg"
   ],
+  "lint_sources": ["python/ayxg", "tests", ".ci"],
   "pythonpath": [
     "python"
   ],

@@ -1,7 +1,7 @@
-load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("@ifrl//bazel/lean:lean_checks.bzl", "lean_check_runner", "lean_check_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("//:ifrl_lean_imports.bzl", "IFRL_LEGACY_IMPORTS")
 load("//tools:differential_tests.bzl", "differential_tests")
-load("@ifrl//bazel/lean:lean_checks.bzl", "lean_check_runner", "lean_check_test")
 load("//tools:lean_legacy.bzl", "lean_legacy_module")
 
 package(default_visibility = ["//visibility:public"])
@@ -233,7 +233,10 @@ lean_check_test(
 lean_check_test(
     name = "lean_lint_test",
     src = "@ifrl//bazel/lean:LeanChecks.lean",
-    check_args = ["lint", "Ayxg"],
+    check_args = [
+        "lint",
+        "Ayxg",
+    ],
     deps = [":lean"],
 )
 
@@ -246,6 +249,23 @@ lean_check_test(
     data = ["notes/voogd-symbolic-step/ProofAudit.lean"],
     forbid_sorry_axiom = True,
     deps = ["//Ayxg/LTS/QfAbv:SymbolicStep"],
+)
+
+lean_check_test(
+    name = "symbolic_step_examples_test",
+    check_args = ["tests/lean/SymbolicStepExamples.lean"],
+    data = ["tests/lean/SymbolicStepExamples.lean"],
+    deps = [
+        "//Ayxg/LTS/QfAbv:STSBridge",
+        "//Ayxg/LTS/QfAbv:SymbolicStep",
+    ],
+)
+
+py_binary(
+    name = "floatlib_fp_fixtures",
+    srcs = ["tests/tools/floatlib_fp_fixtures.py"],
+    main = "tests/tools/floatlib_fp_fixtures.py",
+    deps = ["@shared_angr//:pkg"],
 )
 
 lean_check_test(

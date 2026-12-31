@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# The required suite baseline records the verdict of the GitHub job that
-# runs the proof audit on BuildBuddy. Avoid compiling the same Lean graph
-# on a second GitHub runner.
-if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-  exec python3 .ci/lean-ci-result.py
-fi
-bazel test --test_output=all //:proof_audit_test
+
+# The instrumented Python job owns the three unit test targets.
+exec ifrl-bazel test --nobuild_tests_only --build_python_zip=false -- \
+  //... -//:unit_test -//:fp_test -//:z3_test

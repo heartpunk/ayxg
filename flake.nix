@@ -15,13 +15,17 @@
           python = ifrl.packages.${system}.angr-python;
           bazel = import (ifrl.outPath + "/nix/bazel.nix") { inherit pkgs; };
           projectShell = {
-            packages = [ pkgs.git pkgs.curl pkgs.lean python bazel ];
+            packages = [
+              pkgs.git pkgs.curl pkgs.lean python bazel
+              (import (ifrl.outPath + "/nix/bazel-ci.nix") { inherit pkgs; })
+            ];
             AYXG_NIX_LIBSTDCXX_ROOT =
               pkgs.lib.optionalString pkgs.stdenv.isLinux "${pkgs.stdenv.cc.cc.lib}";
           };
         in {
           default = pkgs.mkShell (projectShell // {
             inputsFrom = [ ifrl.devShells.${system}.default ];
+            IFRL_CI_ROOT = ifrl.outPath;
             IFRL_ANGR_ENVIRONMENT = "${ifrl.packages.${system}.angr-python}";
           });
           ci = pkgs.mkShell projectShell;

@@ -16,5 +16,7 @@ __pycache__/
 ci-reports/
 ci-mutation-cache/
 .ifrl-ci/
-__pycache__/
-.pytest_cache/
+bazel-remote-grpc.log
+execution_log.binpb.zst
+ifrl-profile.json.gz
+ifrl-bazel.*/
